@@ -442,9 +442,7 @@ MainWindow::MainWindow()
 
 	SetSizeLimits(500, B_SIZE_UNLIMITED, 350, B_SIZE_UNLIMITED);
 
-	// The split view makes the panels narrower than their contents when the
-	// window is too small, which would hide the Send button and the messages
-	// at the right side. How much they need depends on the font.
+	// Open wide enough for the panels; what they need depends on the font.
 	float width = 2 * fMainSplit->SplitterSize();
 	for (int32 i = 0; i < fMainSplit->CountChildren(); i++)
 		width += fMainSplit->ChildAt(i)->MinSize().width + 1;
@@ -697,7 +695,6 @@ MainWindow::_BuildUI()
 	// Sidebar with search + filters + contact list + device footer
 	BView* sidebar = new BView("sidebar", 0);
 	sidebar->SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
-	sidebar->SetExplicitMinSize(BSize(180, B_SIZE_UNSET));
 	sidebar->SetExplicitPreferredSize(BSize(220, B_SIZE_UNSET));
 	BLayoutBuilder::Group<>(sidebar, B_VERTICAL, 0)
 		.AddGroup(B_HORIZONTAL, 0)
@@ -716,6 +713,9 @@ MainWindow::_BuildUI()
 			.Add(fSidebarDeviceLabel)
 		.End()
 	.End();
+	// The split view cuts off what does not fit into the minimum size
+	sidebar->SetExplicitMinSize(
+		BSize(max_c(180, sidebar->MinSize().width), B_SIZE_UNSET));
 
 	// === RIGHT SIDE: Chat Area ===
 
@@ -867,7 +867,6 @@ MainWindow::_BuildUI()
 	// Chat panel (header + search bar + messages + admin toolbar + input)
 	BView* chatPanel = new BView("chat_panel", 0);
 	chatPanel->SetViewUIColor(B_DOCUMENT_BACKGROUND_COLOR);
-	chatPanel->SetExplicitMinSize(BSize(200, B_SIZE_UNSET));
 	BLayoutBuilder::Group<>(chatPanel, B_VERTICAL, 0)
 		.Add(fChatHeader)
 		.Add(fSearchBar)
@@ -879,6 +878,8 @@ MainWindow::_BuildUI()
 	// Hide search bar and admin toolbar initially
 	fSearchBar->Hide();
 	fAdminToolbar->Hide();
+	chatPanel->SetExplicitMinSize(
+		BSize(max_c(200, chatPanel->MinSize().width), B_SIZE_UNSET));
 
 	// Hide chat header initially — info panel shows the contact name
 	fChatHeader->Hide();
