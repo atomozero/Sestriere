@@ -34,6 +34,7 @@
 #include <NodeInfo.h>
 #include <Path.h>
 #include <Roster.h>
+#include <Screen.h>
 #include <ScrollView.h>
 #include <SplitView.h>
 #include <StringItem.h>
@@ -440,6 +441,16 @@ MainWindow::MainWindow()
 	// Do NOT load at startup — avoids showing contacts from other companions.
 
 	SetSizeLimits(500, B_SIZE_UNLIMITED, 350, B_SIZE_UNLIMITED);
+
+	// The split view makes the panels narrower than their contents when the
+	// window is too small, which would hide the Send button and the messages
+	// at the right side. How much they need depends on the font.
+	float width = 2 * fMainSplit->SplitterSize();
+	for (int32 i = 0; i < fMainSplit->CountChildren(); i++)
+		width += fMainSplit->ChildAt(i)->MinSize().width + 1;
+	width = min_c(width, BScreen(this).Frame().Width() - 20);
+	if (width > Bounds().Width())
+		ResizeTo(width, Bounds().Height());
 	CenterOnScreen();
 
 	// Install lightweight Deskbar tray add-on if not already present
@@ -1624,7 +1635,7 @@ MainWindow::MessageReceived(BMessage* message)
 		{
 			// Show trace path window for selected contact
 			ContactInfo* contact = NULL;
-			if (fSelectedContact > 0) {  // Not channel (index 0)
+			if (fSelectedContact >= 0) {
 				ContactItem* item = dynamic_cast<ContactItem*>(
 					fContactList->ItemAt(fSelectedContact));
 				if (item != NULL && !item->IsChannel()) {
@@ -3532,7 +3543,7 @@ MainWindow::MessageReceived(BMessage* message)
 				_LogMessage("ERROR", "Not connected");
 				break;
 			}
-			if (fSelectedContact <= 0) {
+			if (fSelectedContact < 0) {
 				_LogMessage("WARN", "Select a contact first");
 				break;
 			}
@@ -3626,7 +3637,7 @@ MainWindow::MessageReceived(BMessage* message)
 		case MSG_SHOW_LOGIN:
 		{
 			ContactInfo* contact = NULL;
-			if (fSelectedContact > 0) {
+			if (fSelectedContact >= 0) {
 				ContactItem* item = dynamic_cast<ContactItem*>(
 					fContactList->ItemAt(fSelectedContact));
 				if (item != NULL && !item->IsChannel())
@@ -3672,7 +3683,7 @@ MainWindow::MessageReceived(BMessage* message)
 		case MSG_SHOW_EXPORT_CONTACT:
 		{
 			ContactInfo* contact = NULL;
-			if (fSelectedContact > 0) {
+			if (fSelectedContact >= 0) {
 				ContactItem* item = dynamic_cast<ContactItem*>(
 					fContactList->ItemAt(fSelectedContact));
 				if (item != NULL && !item->IsChannel())
@@ -4647,7 +4658,7 @@ MainWindow::_SendTextMessage(const char* text)
 		return;
 	}
 
-	if (fSelectedContact <= 0) {
+	if (fSelectedContact < 0) {
 		_LogMessage("ERROR", "No contact selected");
 		return;
 	}
@@ -8175,7 +8186,7 @@ MainWindow::_UpdateContactList()
 	uint8 savedKey[kPubKeyPrefixSize] = {};
 	bool hadContactSelected = false;
 
-	if (fSelectedContact > 0 && !fSendingToChannel) {
+	if (fSelectedContact >= 0 && !fSendingToChannel) {
 		ContactItem* sel = dynamic_cast<ContactItem*>(
 			fContactList->ItemAt(fSelectedContact));
 		if (sel != NULL && !sel->IsChannel()) {
