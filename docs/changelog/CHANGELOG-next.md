@@ -14,7 +14,8 @@ the MeshCore firmware, not with a real radio yet.
 - **Rooms show who wrote each post**
   ([#13](https://github.com/atomozero/Sestriere/issues/13)). The text started
   with odd characters, which were the key of the author. Posts already saved
-  are corrected on the first start.
+  are corrected on the first start, except those of authors whose key has a
+  zero in it: their text was never saved.
 - **The mark of a delivered message stays.** It went back to waiting after a
   sync, and two messages sent one after the other could swap theirs.
 - The list keeps the last message and the unread count after a sync.
