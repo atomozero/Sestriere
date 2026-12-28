@@ -54,6 +54,7 @@
 #include "Community.h"
 #include "LoSAnalysis.h"
 #include "Reactions.h"
+#include "CayenneLpp.h"
 #include "Smaz.h"
 #include "ChatHeaderView.h"
 #include "ChatView.h"
@@ -4949,6 +4950,7 @@ MainWindow::_ParseFrame(const uint8* data, size_t length)
 				case PUSH_ADVERT:
 				case PUSH_NEW_ADVERT:
 				case PUSH_TELEMETRY_RESPONSE:
+					keyOffset = 2; break;
 				case RSP_CONTACT:
 					keyOffset = 1; break;
 				case RSP_SELF_INFO:
@@ -7337,47 +7339,16 @@ MainWindow::_HandlePushTelemetry(const uint8* data, size_t length)
 {
 	// PUSH_TELEMETRY_RESPONSE format:
 	// [0] = command (0x8B)
-	// [1-6] = sender pub key prefix
-	// [7] = sensor type
-	// [8-11] = value (float, LE)
-	// [12+] = unit string (optional)
+	// [1] = reserved
+	// [2-7] = sender pub key prefix
+	// [8+] = sensor values, Cayenne LPP
 
-	if (length < 12) {
+	if (length < 8) {
 		_LogMessage("WARN", "Telemetry response too short");
 		return;
 	}
 
-	const uint8* senderPrefix = data + 1;
-	uint8 sensorType = data[7];
-
-	float value;
-	memcpy(&value, data + 8, sizeof(float));
-
-	// Determine sensor name and unit
-	BString sensorName;
-	BString unit;
-	SensorType type = (SensorType)sensorType;
-
-	switch (sensorType) {
-		case 0: sensorName = "Temperature"; unit = "\xC2\xB0" "C"; break;
-		case 1: sensorName = "Humidity"; unit = "%"; break;
-		case 2: sensorName = "Pressure"; unit = "hPa"; break;
-		case 3: sensorName = "Battery"; unit = "V"; break;
-		case 4: sensorName = "Altitude"; unit = "m"; break;
-		case 5: sensorName = "Light"; unit = "lux"; break;
-		case 6: sensorName = "CO2"; unit = "ppm"; break;
-		default: sensorName = "Sensor"; unit = ""; type = SENSOR_CUSTOM; break;
-	}
-
-	// Extract unit from payload if present
-	if (length > 12) {
-		char unitBuf[32];
-		size_t unitLen = length - 12;
-		if (unitLen > 31) unitLen = 31;
-		memcpy(unitBuf, data + 12, unitLen);
-		unitBuf[unitLen] = '\0';
-		unit = unitBuf;
-	}
+	const uint8* senderPrefix = data + 2;
 
 	// Build node ID from pubkey prefix
 	uint32 nodeId = (senderPrefix[0] << 24) | (senderPrefix[1] << 16) |
@@ -7392,19 +7363,41 @@ MainWindow::_HandlePushTelemetry(const uint8* data, size_t length)
 		senderName.SetToFormat("%02X%02X%02X", senderPrefix[0],
 			senderPrefix[1], senderPrefix[2]);
 
-	_LogMessage("TELEMETRY", BString().SetToFormat("%s from %s: %.2f %s",
-		sensorName.String(), senderName.String(), value, unit.String()));
-
-	// Open telemetry window and add data
 	if (fTelemetryWindow == NULL) {
 		fTelemetryWindow = new TelemetryWindow(this);
 		fTelemetryWindow->Show();
 	}
 
-	if (fTelemetryWindow->LockLooper()) {
-		fTelemetryWindow->AddTelemetryData(nodeId, sensorName, type, value, unit,
-			senderName.String());
-		fTelemetryWindow->UnlockLooper();
+	size_t offset = 0;
+	LppValue value;
+	while (NextLppValue(data + 8, length - 8, offset, value)) {
+		SensorType type = SENSOR_CUSTOM;
+		switch (value.type->type) {
+			case LPP_TEMPERATURE:	type = SENSOR_TEMPERATURE; break;
+			case LPP_HUMIDITY:		type = SENSOR_HUMIDITY; break;
+			case LPP_PRESSURE:		type = SENSOR_PRESSURE; break;
+			case LPP_VOLTAGE:		type = SENSOR_BATTERY; break;
+			case LPP_ALTITUDE:		type = SENSOR_ALTITUDE; break;
+			case LPP_LUMINOSITY:	type = SENSOR_LIGHT; break;
+			case LPP_CONCENTRATION:	type = SENSOR_CO2; break;
+		}
+
+		// Channel 1 is the device itself, the others are its sensors
+		BString sensorName(value.type->name);
+		if (value.channel != 1)
+			sensorName << " " << (int32)value.channel;
+		else if (type == SENSOR_BATTERY)
+			sensorName = "Battery";
+
+		_LogMessage("TELEMETRY", BString().SetToFormat("%s from %s: %.2f %s",
+			sensorName.String(), senderName.String(), value.value,
+			value.type->unit));
+
+		if (fTelemetryWindow->LockLooper()) {
+			fTelemetryWindow->AddTelemetryData(nodeId, sensorName, type,
+				value.value, value.type->unit, senderName.String());
+			fTelemetryWindow->UnlockLooper();
+		}
 	}
 }
 

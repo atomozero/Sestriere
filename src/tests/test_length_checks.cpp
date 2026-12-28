@@ -107,7 +107,7 @@ TestEarlyReturnGuards()
 		{ "_HandleStats(",            "length < 2" },
 		{ "_HandleChannelInfo",       "length < 50" },
 		{ "_HandlePushAdvert",        "length < 7" },
-		{ "_HandlePushTelemetry",     "length < 12" },
+		{ "_HandlePushTelemetry",     "length < 8" },
 		{ "_HandlePushStatusResponse","length < 32" },
 		{ "_HandleExportContact",     "length < 3" },
 		{ "_HandleSelfInfo",          "length < 2" },

@@ -649,10 +649,10 @@ FrameParser::_ParseTraceData(const uint8* data, size_t length)
 void
 FrameParser::_ParseTelemetry(const uint8* data, size_t length)
 {
-	// PUSH_TELEMETRY_RESPONSE: [0]=code [1-32]=pubkey [33+]=telemetry data
+	// PUSH_TELEMETRY_RESPONSE: [0]=code [1]=reserved [2-7]=pubkey6 [8+]=LPP
 	BMessage msg(MSG_FRAME_TELEMETRY);
-	if (length > 33)
-		msg.AddData("pubkey", B_RAW_TYPE, data + 1, 32);
+	if (length >= 8)
+		msg.AddData("pubkey", B_RAW_TYPE, data + 2, kPubKeyPrefixSize);
 	msg.AddData("raw", B_RAW_TYPE, data, length);
 	_PostToTarget(&msg, data, length);
 }
