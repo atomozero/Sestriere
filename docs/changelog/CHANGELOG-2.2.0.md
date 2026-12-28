@@ -1,6 +1,6 @@
-# Sestriere — next version
+# Sestriere 2.2.0
 
-Not released yet. The changes were tested with a radio simulator that follows
+Released on 28 December 2026. The changes were tested with a radio simulator that follows
 the MeshCore firmware, not with a real radio yet.
 
 ## Messages
