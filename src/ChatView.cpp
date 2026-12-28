@@ -26,6 +26,7 @@
 #include <cstring>
 
 #include "Constants.h"
+#include "ContactManager.h"
 #include "DatabaseManager.h"
 #include "EmojiRenderer.h"
 #include "GiphyClient.h"
@@ -40,6 +41,7 @@ static const uint32 kMsgCopyText = 'cpyt';
 ChatView::ChatView(const char* name)
 	:
 	BListView(name, B_SINGLE_SELECTION_LIST),
+	fContactManager(NULL),
 	fCurrentContact(NULL),
 	fCurrentContactName(""),
 	fLoadedOffset(0),
@@ -580,9 +582,7 @@ ChatView::SetCurrentContact(ContactInfo* contact)
 		for (int32 i = startIdx; i < totalMessages; i++) {
 			ChatMessage* msg = contact->messages.ItemAt(i);
 			if (msg != NULL) {
-				const char* senderName = msg->isOutgoing
-					? "Me" : contact->name;
-				_AddMessageItem(*msg, senderName);
+				_AddMessageItem(*msg, _SenderNameOf(*msg).String());
 			}
 		}
 		ScrollToBottom();
@@ -617,9 +617,7 @@ ChatView::LoadOlderMessages()
 	for (int32 i = startIdx; i < endIdx; i++) {
 		ChatMessage* msg = fCurrentContact->messages.ItemAt(i);
 		if (msg != NULL) {
-			const char* senderName = msg->isOutgoing
-				? "Me" : fCurrentContactName.String();
-			_AddMessageItem(*msg, senderName, inserted);
+			_AddMessageItem(*msg, _SenderNameOf(*msg).String(), inserted);
 			inserted++;
 		}
 	}
@@ -636,6 +634,17 @@ ChatView::LoadOlderMessages()
 		}
 		ScrollBy(0, totalHeight);
 	}
+}
+
+
+BString
+ChatView::_SenderNameOf(const ChatMessage& message) const
+{
+	if (message.isOutgoing)
+		return "Me";
+	if (message.txtType == TXT_TYPE_SIGNED_PLAIN && fContactManager != NULL)
+		return fContactManager->PostAuthorName(message.pubKeyPrefix);
+	return fCurrentContactName;
 }
 
 

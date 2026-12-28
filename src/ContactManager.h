@@ -29,6 +29,10 @@ public:
 								size_t prefixLen) const;
 	ContactInfo*			FindByKeyHex(const char* keyHex) const;
 
+	// Name of the author of a room post, or the start of the key when it is
+	// not a contact
+	BString					PostAuthorName(const uint8* authorKey) const;
+
 	// Sync lifecycle
 	void					BeginSync();
 	void					AddContact(const ContactInfo& info);

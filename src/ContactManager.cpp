@@ -6,6 +6,7 @@
  */
 
 #include "ContactManager.h"
+#include "Constants.h"
 
 #include <Autolock.h>
 
@@ -83,6 +84,27 @@ ContactManager::FindByKeyHex(const char* keyHex) const
 		prefix[i] = (uint8)byte;
 	}
 	return FindByPrefix(prefix, 6);
+}
+
+
+BString
+ContactManager::PostAuthorName(const uint8* authorKey) const
+{
+	BAutolock lock(fLock);
+	const OwningObjectList<ContactInfo>* lists[] = {&fContacts, &fOldContacts};
+	for (size_t i = 0; i < B_COUNT_OF(lists); i++) {
+		for (int32 j = 0; j < lists[i]->CountItems(); j++) {
+			ContactInfo* contact = lists[i]->ItemAt(j);
+			if (contact != NULL && contact->name[0] != '\0'
+				&& memcmp(contact->publicKey, authorKey, kPostAuthorSize) == 0)
+				return BString(contact->name);
+		}
+	}
+
+	BString name;
+	name.SetToFormat("%02X%02X%02X%02X", authorKey[0], authorKey[1],
+		authorKey[2], authorKey[3]);
+	return name;
 }
 
 

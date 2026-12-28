@@ -67,6 +67,7 @@
 #include "GrowingTextView.h"
 #include "ImageCodec.h"
 #include "ImageSession.h"
+#include "MessageFormat.h"
 #include "MessageView.h"
 #include "ContactItem.h"
 #include "DebugLogWindow.h"
@@ -724,6 +725,7 @@ MainWindow::_BuildUI()
 
 	// Chat view
 	fChatView = new ChatView("chat");
+	fChatView->SetContactManager(fContactManager);
 	fChatScroll = new BScrollView("chat_scroll", fChatView,
 		B_WILL_DRAW | B_FRAME_EVENTS, false, true, B_PLAIN_BORDER);
 
@@ -6223,6 +6225,22 @@ MainWindow::_HandleContactMsgRecv(const uint8* data, size_t length, bool isV3)
 	if (textLen > 0) memcpy(text, data + textOffset, textLen);
 	text[textLen] = '\0';
 
+	// A room post begins with the key of its author.  Keep it as the sender
+	// of the message; the room is known from the contact.
+	uint8 authorKey[kPubKeyPrefixSize] = {};
+	bool isRoomPost = txtType == TXT_TYPE_SIGNED_PLAIN;
+	if (isRoomPost) {
+		ssize_t postLength = SplitRoomPost(text, textLen, authorKey,
+			kPostAuthorSize);
+		if (postLength < 0) {
+			_LogMessage("WARN", "Room post too short");
+			if (fSyncingMessages)
+				fProtocol->SendSyncNextMessage();
+			return;
+		}
+		textLen = (size_t)postLength;
+	}
+
 	// Sestriere up to 2.1 sent some direct messages compressed
 	char decoded[256];
 	int decodedLen = SmazDecodeMessage(text, textLen, decoded, sizeof(decoded));
@@ -6288,9 +6306,12 @@ MainWindow::_HandleContactMsgRecv(const uint8* data, size_t length, bool isV3)
 			senderPrefix[0], senderPrefix[1], senderPrefix[2]);
 	}
 
-	// Room messages: the Room server prefixes forwarded text with
-	// "SenderNick: actual message".  Extract the nick so we can show
-	// it as the bubble sender instead of the Room name.
+	if (isRoomPost)
+		senderName = fContactManager->PostAuthorName(authorKey);
+
+	// Some room servers send plain messages, "SenderNick: actual message".
+	// Extract the nick so we can show it as the bubble sender instead of the
+	// Room name.
 	BString roomParticipant;
 	const char* displayText = text;
 	if (sender != NULL && sender->type == 3 && txtType == TXT_TYPE_PLAIN) {
@@ -6324,7 +6345,8 @@ MainWindow::_HandleContactMsgRecv(const uint8* data, size_t length, bool isV3)
 
 	// Create ChatMessage
 	ChatMessage chatMsg;
-	memcpy(chatMsg.pubKeyPrefix, senderPrefix, kPubKeyPrefixSize);
+	memcpy(chatMsg.pubKeyPrefix, isRoomPost ? authorKey : senderPrefix,
+		kPubKeyPrefixSize);
 	chatMsg.pathLen = pathLen;
 	chatMsg.snr = snr;
 	chatMsg.timestamp = timestamp;

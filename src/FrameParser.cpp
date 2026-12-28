@@ -359,6 +359,19 @@ FrameParser::_ParseContact(const uint8* data, size_t length)
 }
 
 
+static void
+_AddMessageText(BMessage& msg, const uint8* data, size_t length, uint8 type,
+	size_t offset)
+{
+	if (type == TXT_TYPE_SIGNED_PLAIN && length >= offset + kPostAuthorSize) {
+		msg.AddData("author", B_RAW_TYPE, data + offset, kPostAuthorSize);
+		offset += kPostAuthorSize;
+	}
+	if (length > offset)
+		msg.AddData("text", B_RAW_TYPE, data + offset, length - offset);
+}
+
+
 void
 FrameParser::_ParseContactMsg(const uint8* data, size_t length, bool isV3)
 {
@@ -378,9 +391,7 @@ FrameParser::_ParseContactMsg(const uint8* data, size_t length, bool isV3)
 		msg.AddUInt8("txt_type", data[kV3DmTxtTypeOffset]);
 		msg.AddUInt32("timestamp", ReadLE32(data + kV3DmTimestampOffset));
 
-		if (length > kV3DmTextOffset)
-			msg.AddData("text", B_RAW_TYPE,
-				data + kV3DmTextOffset, length - kV3DmTextOffset);
+		_AddMessageText(msg, data, length, data[kV3DmTxtTypeOffset], kV3DmTextOffset);
 	} else {
 		if (length < kV2DmMinLength) return;
 		msg.AddInt8("snr", 0);
@@ -390,9 +401,7 @@ FrameParser::_ParseContactMsg(const uint8* data, size_t length, bool isV3)
 		msg.AddUInt8("txt_type", data[kV2DmTxtTypeOffset]);
 		msg.AddUInt32("timestamp", ReadLE32(data + kV2DmTimestampOffset));
 
-		if (length > kV2DmTextOffset)
-			msg.AddData("text", B_RAW_TYPE,
-				data + kV2DmTextOffset, length - kV2DmTextOffset);
+		_AddMessageText(msg, data, length, data[kV2DmTxtTypeOffset], kV2DmTextOffset);
 	}
 
 	_PostToTarget(&msg, data, length);

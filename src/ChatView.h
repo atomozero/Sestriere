@@ -15,6 +15,7 @@
 #include "Types.h"
 
 class BMessageRunner;
+class ContactManager;
 class MessageView;
 
 class ChatView : public BListView {
@@ -41,6 +42,8 @@ public:
 			void			UpdateReactions(int32 index,
 								const char* reactions);
 
+			void			SetContactManager(ContactManager* manager)
+								{ fContactManager = manager; }
 			void			SetCurrentContact(ContactInfo* contact);
 			ContactInfo*	CurrentContact() const { return fCurrentContact; }
 
@@ -65,6 +68,9 @@ private:
 			void			_AddMessageItem(const ChatMessage& msg,
 								const char* senderName, int32 insertAt = -1);
 
+			BString			_SenderNameOf(const ChatMessage& message) const;
+
+			ContactManager*	fContactManager;
 			ContactInfo*	fCurrentContact;
 			BString			fCurrentContactName;
 			int32			fLoadedOffset;

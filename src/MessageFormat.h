@@ -11,6 +11,8 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
+#include <sys/types.h>
 
 
 // Whether the bytes are text: UTF-8 without control characters other than
@@ -56,6 +58,22 @@ IsPlainText(const char* text, size_t length)
 			return false;
 	}
 	return true;
+}
+
+
+
+// Splits the content of a room post: the room server puts the first bytes of
+// the author's key before the text.  Returns the length of the text and moves
+// it to the start of the buffer, or -1 if the content is too short.
+inline ssize_t
+SplitRoomPost(char* content, size_t length, uint8_t* author, size_t authorSize)
+{
+	if (length < authorSize)
+		return -1;
+	memcpy(author, content, authorSize);
+	memmove(content, content + authorSize, length - authorSize);
+	content[length - authorSize] = '\0';
+	return length - authorSize;
 }
 
 

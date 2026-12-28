@@ -7,6 +7,7 @@
 
 #include "DatabaseManager.h"
 #include "Constants.h"
+#include "MessageFormat.h"
 #include "Utils.h"
 
 #include <Autolock.h>
@@ -128,6 +129,8 @@ DatabaseManager::Open(const char* directory)
 		NULL, NULL, NULL);
 	sqlite3_exec(fDB, "ALTER TABLE snr_history ADD COLUMN companion_key TEXT DEFAULT ''",
 		NULL, NULL, NULL);
+
+	_RepairRoomPosts();
 
 	// Migrate old messages.txt if database is empty
 	if (_IsEmpty())
@@ -1654,6 +1657,56 @@ DatabaseManager::_MigrateFromTextFile(const char* directory)
 					filePath.String());
 		}
 	}
+}
+
+
+// Up to 2.1 the text of a room post was stored together with the start of the
+// author's key that comes before it.  Those posts have the room as the sender.
+void
+DatabaseManager::_RepairRoomPosts()
+{
+	sqlite3_stmt* select;
+	if (sqlite3_prepare_v2(fDB,
+			"SELECT id, text FROM messages WHERE txt_type = ? "
+			"AND outgoing = 0 AND sender_key = contact_key", -1, &select,
+			NULL) != SQLITE_OK)
+		return;
+	sqlite3_bind_int(select, 1, TXT_TYPE_SIGNED_PLAIN);
+
+	sqlite3_stmt* update;
+	if (sqlite3_prepare_v2(fDB,
+			"UPDATE messages SET sender_key = ?, text = ? WHERE id = ?", -1,
+			&update, NULL) != SQLITE_OK) {
+		sqlite3_finalize(select);
+		return;
+	}
+
+	_Execute("BEGIN");
+	while (sqlite3_step(select) == SQLITE_ROW) {
+		char text[256];
+		const char* stored = reinterpret_cast<const char*>(
+			sqlite3_column_text(select, 1));
+		if (stored == NULL)
+			continue;
+		strlcpy(text, stored, sizeof(text));
+
+		// A key with a zero byte has cut off the text, nothing to repair
+		uint8 author[kPubKeyPrefixSize] = {};
+		if (SplitRoomPost(text, strlen(text), author, kPostAuthorSize) < 0)
+			continue;
+
+		char authorHex[kContactHexSize];
+		FormatContactKey(authorHex, author);
+		sqlite3_bind_text(update, 1, authorHex, -1, SQLITE_TRANSIENT);
+		sqlite3_bind_text(update, 2, text, -1, SQLITE_TRANSIENT);
+		sqlite3_bind_int64(update, 3, sqlite3_column_int64(select, 0));
+		sqlite3_step(update);
+		sqlite3_reset(update);
+	}
+	_Execute("COMMIT");
+
+	sqlite3_finalize(update);
+	sqlite3_finalize(select);
 }
 
 

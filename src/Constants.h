@@ -174,7 +174,8 @@ ErrorCodeToString(uint8 code)
 // Text message types
 const uint8 TXT_TYPE_PLAIN = 0;
 const uint8 TXT_TYPE_CLI_DATA = 1;
-const uint8 TXT_TYPE_SIGNED_PLAIN = 2;
+const uint8 TXT_TYPE_SIGNED_PLAIN = 2;	// Room post: author's key, then text
+const size_t kPostAuthorSize = 4;		// First bytes of the author's key
 
 // =============================================================================
 // Protocol Frame Field Offsets

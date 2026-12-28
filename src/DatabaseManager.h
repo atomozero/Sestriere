@@ -157,6 +157,7 @@ private:
 			bool			_Execute(const char* sql);
 			void			_MigrateFromTextFile(const char* directory);
 			bool			_IsEmpty();
+			void			_RepairRoomPosts();
 
 	static	DatabaseManager*	sInstance;
 	static	BLocker				sInstanceLock;

@@ -83,6 +83,31 @@ ParseAndWait(const uint8* data, size_t length)
 // ============================================================================
 
 static void
+TestRoomPost()
+{
+	printf("  TestRoomPost...");
+	// The author's key may hold any byte, zero too
+	uint8 frame[] = {RSP_CONTACT_MSG_RECV_V3, 32, 0, 0, 1, 2, 3, 4, 5, 6, 0xff,
+		TXT_TYPE_SIGNED_PLAIN, 0, 0, 0, 1, 0xf6, 0x00, 0x9c, 0x07, 'c', 'i',
+		'a', 'o'};
+	BMessage msg = ParseAndWait(frame, sizeof(frame));
+	const void* data;
+	ssize_t size;
+	assert(msg.FindData("author", B_RAW_TYPE, &data, &size) == B_OK);
+	assert(size == 4 && memcmp(data, frame + 16, 4) == 0);
+	assert(msg.FindData("text", B_RAW_TYPE, &data, &size) == B_OK);
+	assert(size == 4 && memcmp(data, "ciao", 4) == 0);
+
+	// A direct message has no author
+	frame[11] = TXT_TYPE_PLAIN;
+	msg = ParseAndWait(frame, sizeof(frame));
+	assert(msg.FindData("author", B_RAW_TYPE, &data, &size) != B_OK);
+	assert(msg.FindData("text", B_RAW_TYPE, &data, &size) == B_OK && size == 8);
+	printf(" PASS\n");
+}
+
+
+static void
 TestRspOk()
 {
 	printf("  TestRspOk...");
@@ -271,6 +296,7 @@ main()
 
 	Setup();
 
+	TestRoomPost();
 	TestRspOk();
 	TestRspErr();
 	TestDeviceInfo();
