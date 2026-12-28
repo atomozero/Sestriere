@@ -11,7 +11,7 @@ If Sestriere for Haiku saves you time, consider supporting development: [![Buy M
 
 * Native Haiku GUI built entirely with BeAPI
 * Full MeshCore Companion Radio Protocol V3 support (94/94 codes)
-* Direct messages with SMAZ compression and end-to-end encryption
+* Direct messages with end-to-end encryption
 * Channels, repeaters, and rooms unified in a single sidebar
 * Multi-companion support: switch USB devices without losing data
 * Image sharing via color WebP with auto-fetch of missing fragments
