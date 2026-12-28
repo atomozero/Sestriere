@@ -113,6 +113,7 @@ struct ContactInfo {
 	int32	longitude = 0;	// GPS longitude (1e-6 degrees, 0 = unknown)
 	char	name[64] = {};
 	bool	isValid = false;
+	int32	unreadCount = 0;
 
 	// Message history for this contact (owning = true)
 	OwningObjectList<ChatMessage>	messages;
@@ -127,6 +128,7 @@ struct ChannelInfo {
 	uint8	index;				// Channel slot index (0-based)
 	char	name[32];			// Channel name (null-terminated)
 	uint8	secret[16];			// PSK encryption key
+	int32	unreadCount = 0;
 
 	// Message history for this channel (owning = true)
 	OwningObjectList<ChatMessage>	messages;

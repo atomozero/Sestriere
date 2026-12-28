@@ -4512,6 +4512,8 @@ MainWindow::_SelectContact(int32 index)
 
 		// Clear unread badge
 		selectedItem->ClearUnread();
+		if (ch != NULL)
+			ch->unreadCount = 0;
 		fContactList->InvalidateItem(index);
 
 	} else if (selectedItem != NULL && !selectedItem->IsChannel()) {
@@ -4538,6 +4540,7 @@ MainWindow::_SelectContact(int32 index)
 
 			// Clear unread badge for this contact
 			selectedItem->ClearUnread();
+			contact->unreadCount = 0;
 			fContactList->InvalidateItem(index);
 
 			// Auto-open login for repeater/room if not already logged in
@@ -6394,18 +6397,22 @@ MainWindow::_HandleContactMsgRecv(const uint8* data, size_t length, bool isV3)
 	}
 
 	// Update contact item with last message
+	// Increment unread if not currently viewing this contact (skip if muted)
+	char muteCheckHex[kContactHexSize];
+	FormatContactKey(muteCheckHex, senderPrefix);
+	bool isUnread = !_IsMuted(muteCheckHex)
+		&& (fChatView->CurrentContact() == NULL
+			|| memcmp(fChatView->CurrentContact()->publicKey, senderPrefix,
+				kPubKeyPrefixSize) != 0);
+	ContactInfo* unreadContact
+		= _FindContactByPrefix(senderPrefix, kPubKeyPrefixSize);
+	if (isUnread && unreadContact != NULL)
+		unreadContact->unreadCount++;
 	ContactItem* item = _FindContactItemByPrefix(senderPrefix);
 	if (item != NULL) {
 		item->SetLastMessage(text, timestamp);
-		// Increment unread if not currently viewing this contact (skip if muted)
-		char muteCheckHex[kContactHexSize];
-		FormatContactKey(muteCheckHex, senderPrefix);
-		if (!_IsMuted(muteCheckHex)
-			&& (fChatView->CurrentContact() == NULL
-				|| memcmp(fChatView->CurrentContact()->publicKey, senderPrefix,
-					kPubKeyPrefixSize) != 0)) {
+		if (isUnread)
 			item->IncrementUnread();
-		}
 		fContactList->Invalidate();
 	}
 
@@ -6809,6 +6816,13 @@ MainWindow::_HandleChannelMsgRecv(const uint8* data, size_t length, bool isV3)
 	snprintf(channelMuteKey, sizeof(channelMuteKey), "ch_%d",
 		(int)channelIdx);
 	bool channelMuted = _IsMuted(channelMuteKey);
+
+	if (!isCurrentChannel && !channelMuted) {
+		for (int32 i = 0; i < fChannels.CountItems(); i++) {
+			if (fChannels.ItemAt(i)->index == channelIdx)
+				fChannels.ItemAt(i)->unreadCount++;
+		}
+	}
 
 	// Update sidebar item for this channel
 	for (int32 i = 0; i < fContactList->CountItems(); i++) {
@@ -8163,6 +8177,19 @@ MainWindow::_UpdateContactList()
 }
 
 
+// Gives a new item of the list the last message and the number of unread ones
+template<typename Info>
+static void
+SetItemState(ContactItem* item, const Info& info)
+{
+	const ChatMessage* last
+		= info.messages.ItemAt(info.messages.CountItems() - 1);
+	if (last != NULL)
+		item->SetLastMessage(last->text, last->timestamp);
+	item->SetUnreadCount(info.unreadCount);
+}
+
+
 void
 MainWindow::_FilterContacts(const char* filter)
 {
@@ -8211,6 +8238,7 @@ MainWindow::_FilterContacts(const char* filter)
 		char chKey[16];
 		snprintf(chKey, sizeof(chKey), "ch_%d", (int)ch->index);
 		item->SetMuted(_IsMuted(chKey));
+		SetItemState(item, *ch);
 
 		fContactList->AddItem(item);
 	}
@@ -8326,6 +8354,7 @@ MainWindow::_FilterContacts(const char* filter)
 					}
 					ContactItem* item = new ContactItem(*contact);
 					item->SetMuted(_IsMuted(hex));
+					SetItemState(item, *contact);
 					fContactList->AddItem(item);
 					added[c] = true;
 					break;
@@ -8364,6 +8393,7 @@ MainWindow::_FilterContacts(const char* filter)
 			FormatContactKey(hex, contact->publicKey);
 			ContactItem* item = new ContactItem(*contact);
 			item->SetMuted(_IsMuted(hex));
+			SetItemState(item, *contact);
 			fContactList->AddItem(item);
 		}
 
@@ -8395,6 +8425,7 @@ MainWindow::_FilterContacts(const char* filter)
 			FormatContactKey(hex, contact->publicKey);
 			ContactItem* item = new ContactItem(*contact);
 			item->SetMuted(_IsMuted(hex));
+			SetItemState(item, *contact);
 			fContactList->AddItem(item);
 		}
 	}
