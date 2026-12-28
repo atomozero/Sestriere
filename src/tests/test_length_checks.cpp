@@ -221,9 +221,9 @@ TestKnownOffsetProtection()
 	assert(HandlerHasPattern(file, "_HandleStats(", "length >= 6"));
 	assert(HandlerHasPattern(file, "_HandleStats(", "length >= 10"));
 
-	// _HandlePushAdvert accesses data[7] and data[8] conditionally
-	assert(HandlerHasPattern(file, "_HandlePushAdvert", "length >= 8"));
-	assert(HandlerHasPattern(file, "_HandlePushAdvert", "length >= 9"));
+	// An advert has no signal values, these bytes belong to the key
+	assert(!HandlerHasPattern(file, "::_HandlePushAdvert", "data[7]"));
+	assert(!HandlerHasPattern(file, "::_HandlePushAdvert", "data[8]"));
 
 	printf("  PASS: Known offset accesses are behind proper guards\n");
 }

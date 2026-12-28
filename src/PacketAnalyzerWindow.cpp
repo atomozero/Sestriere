@@ -958,48 +958,34 @@ PacketAnalyzerWindow::_DecodePacket(CapturedPacket& packet,
 			strlcpy(packet.typeStr,
 				code == PUSH_NEW_ADVERT ? "NEW_ADVERT" : "ADVERT",
 				sizeof(packet.typeStr));
-			// Advert: pubkey at [1-6], name further in
 			if (rawLength >= 7) {
 				snprintf(packet.sourceStr, sizeof(packet.sourceStr),
 					"%02X%02X%02X",
 					rawData[1], rawData[2], rawData[3]);
 			}
-			// Try to extract name from advert payload
-			// Advert structure: [code][pubkey6][type][name...]
-			if (rawLength >= 40) {
-				// Find first printable run as name (starts after pubkey+type)
-				size_t nameOff = 8;
-				size_t nameEnd = nameOff;
-				for (size_t i = nameOff; i < rawLength; i++) {
-					if (rawData[i] >= 0x20 && rawData[i] < 0x7F)
-						nameEnd = i + 1;
-					else if (nameEnd > nameOff)
-						break;	// End of printable run
-				}
-				if (nameEnd > nameOff) {
-					size_t nameLen = nameEnd - nameOff;
-					if (nameLen > 63) nameLen = 63;
-					snprintf(packet.summary, sizeof(packet.summary),
-						"Advert: \"%.*s\"", (int)nameLen,
-						(const char*)(rawData + nameOff));
-				}
-			}
-			if (packet.summary[0] == '\0')
+			// The name follows for a new contact only
+			if (code == PUSH_NEW_ADVERT
+				&& rawLength >= kContactNameOffset + kContactNameSize) {
+				char name[kContactNameSize + 1] = {};
+				memcpy(name, rawData + kContactNameOffset, kContactNameSize);
+				snprintf(packet.summary, sizeof(packet.summary),
+					"New contact: %s", name);
+			} else {
 				strlcpy(packet.summary, "Node advertisement",
 					sizeof(packet.summary));
+			}
 			break;
 		}
 
 		case PUSH_LOG_RX_DATA:
 		{
-			if (rawLength >= 5) {
-				uint8 seqLo = rawData[1];
-				uint8 counter = rawData[2];
-				uint8 payloadLen = rawData[3];
-				uint8 flags = rawData[4];
+			// [1]=snr * 4, [2]=rssi, [3+]=packet
+			if (rawLength > 3) {
+				packet.snr = (int8)rawData[1] / 4;
+				packet.rssi = (int8)rawData[2];
 				snprintf(packet.summary, sizeof(packet.summary),
-					"Raw: seq=%u len=%u flags=0x%02X",
-					seqLo | (counter << 8), payloadLen, flags);
+					"Raw: %u bytes, header 0x%02X",
+					(unsigned)(rawLength - 3), rawData[3]);
 			} else {
 				strlcpy(packet.summary, "Raw radio packet",
 					sizeof(packet.summary));

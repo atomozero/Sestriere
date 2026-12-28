@@ -199,18 +199,18 @@ static void
 TestPushAdvert()
 {
 	printf("  TestPushAdvert...");
-	// PUSH_ADVERT: [0]=0x80, [1]=advType, [2-7]=pubkey prefix,
-	// [8-11]=lastSeen, [12-43]=pubkey full, [44+]=name
-	uint8 frame[50];
-	memset(frame, 0, sizeof(frame));
+	// Just the key for a known contact
+	uint8 frame[33];
+	for (size_t i = 0; i < sizeof(frame); i++)
+		frame[i] = (uint8)(0xA0 + i);
 	frame[0] = PUSH_ADVERT;
-	frame[1] = 1;  // advType
-	// pubkey prefix at [2-7]
-	frame[2] = 0xAA; frame[3] = 0xBB; frame[4] = 0xCC;
-	frame[5] = 0xDD; frame[6] = 0xEE; frame[7] = 0xFF;
 
-	BMessage msg = ParseAndWait(frame, 50);
+	BMessage msg = ParseAndWait(frame, sizeof(frame));
 	assert(msg.what == MSG_FRAME_ADVERT);
+	const void* key = NULL;
+	ssize_t size = 0;
+	assert(msg.FindData("pubkey", B_RAW_TYPE, &key, &size) == B_OK);
+	assert(size == 32 && memcmp(key, frame + 1, 32) == 0);
 	printf(" PASS\n");
 }
 

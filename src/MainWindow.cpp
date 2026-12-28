@@ -7154,70 +7154,26 @@ MainWindow::_HandlePushAdvert(const uint8* data, size_t length)
 	if (length < 7)
 		return;
 
-	// PUSH_ADVERT format:
-	// [0] = command (0x80)
-	// [1-6] = pub key prefix (6 bytes)
-	// [7] = SNR * 4 (if present)
-	// [8] = RSSI (if present)
+	// [0]=code [1-32]=pubkey, and the rest of the contact if it is new.
+	// There is no signal value here: it comes with PUSH_LOG_RX_DATA.
 
 	const uint8* pubKeyPrefix = data + 1;
 	uint32 now = (uint32)time(NULL);
-
-	int8 snr = (length >= 8) ? (int8)data[7] : 0;
-	int8 rssi = (length >= 9) ? (int8)data[8] : fLastRssi;
 
 	// Update lastSeen for this contact
 	for (int32 i = 0; i < fContactManager->Contacts().CountItems(); i++) {
 		ContactInfo* contact = fContactManager->Contacts().ItemAt(i);
 		if (contact != NULL && memcmp(contact->publicKey, pubKeyPrefix, kPubKeyPrefixSize) == 0) {
 			contact->lastSeen = now;
-			_LogMessage("DEBUG", BString().SetToFormat("Updated lastSeen for %s (SNR:%d RSSI:%d)",
-				contact->name, snr / 4, rssi));
+			_LogMessage("DEBUG", BString().SetToFormat("Updated lastSeen for %s",
+				contact->name));
 			break;
 		}
 	}
 
-	// Record SNR data point from advert for historical charting
-	if (snr != 0) {
-		int8 actualSnr = snr / 4;  // Advert SNR is stored ×4
-		char contactHex[kContactHexSize];
-		FormatContactKey(contactHex, pubKeyPrefix);
-		DatabaseManager::Instance()->InsertSNRDataPoint(contactHex,
-			now, actualSnr, rssi, 0);
-
-		// Refresh SNR chart if this contact is currently displayed
-		const ContactInfo* displayed = fInfoPanel->GetContact();
-		if (displayed != NULL
-			&& memcmp(displayed->publicKey, pubKeyPrefix,
-				kPubKeyPrefixSize) == 0) {
-			fInfoPanel->RefreshSNRChart();
-		}
-
-		// Forward synthetic telemetry for remote node
-		if (fTelemetryWindow != NULL) {
-			if (fTelemetryWindow->LockLooper()) {
-				uint32 nodeId = ((uint32)pubKeyPrefix[0] << 24) |
-					((uint32)pubKeyPrefix[1] << 16) |
-					((uint32)pubKeyPrefix[2] << 8) | pubKeyPrefix[3];
-				ContactInfo* telContact = _FindContactByPrefix(
-					pubKeyPrefix, kPubKeyPrefixSize);
-				const char* nodeName = (telContact != NULL
-					&& telContact->name[0] != '\0')
-					? telContact->name : NULL;
-				fTelemetryWindow->AddTelemetryData(nodeId, "SNR",
-					SENSOR_CUSTOM, (float)actualSnr, "dB", nodeName);
-				fTelemetryWindow->AddTelemetryData(nodeId, "RSSI",
-					SENSOR_CUSTOM, (float)rssi, "dBm", nodeName);
-				fTelemetryWindow->UnlockLooper();
-			}
-		}
-	}
-
-	// Trigger pulse and update link quality on network map
+	// Trigger pulse on network map
 	if (_LockIfVisible(fNetworkMapWindow)) {
 		fNetworkMapWindow->TriggerNodePulse(pubKeyPrefix);
-		if (snr != 0)
-			fNetworkMapWindow->UpdateLinkQuality(pubKeyPrefix, snr / 4, rssi);
 		fNetworkMapWindow->UnlockLooper();
 	}
 
@@ -7238,9 +7194,9 @@ MainWindow::_HandlePushAdvert(const uint8* data, size_t length)
 		fMissionControlWindow->UnlockLooper();
 	}
 
-	// Publish to MQTT if connected (snr is raw ×4, divide for actual dB)
+	// Publish to MQTT if connected
 	if (fMqttClient != NULL && fMqttClient->IsConnected()) {
-		fMqttClient->PublishPacket(now, snr / 4, rssi, "advert",
+		fMqttClient->PublishPacket(now, 0, fLastRssi, "advert",
 			pubKeyPrefix, kPubKeyPrefixSize, data, length);
 	}
 }

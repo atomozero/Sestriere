@@ -575,28 +575,13 @@ FrameParser::_ParseChannelInfo(const uint8* data, size_t length)
 void
 FrameParser::_ParseAdvert(const uint8* data, size_t length)
 {
-	// PUSH_ADVERT/PUSH_NEW_ADVERT: [0]=code [1-32]=pubkey [33]=type
-	// [34]=flags [35-66]=name(32) [67-70]=lat [71-74]=lon
-	if (length < 34)
+	// PUSH_ADVERT, of a known contact: [0]=code [1-32]=pubkey
+	// PUSH_NEW_ADVERT: a contact, with the same layout as RSP_CONTACT
+	if (length < 1 + kPubKeySize)
 		return;
 
 	BMessage msg(MSG_FRAME_ADVERT);
-	msg.AddData("pubkey", B_RAW_TYPE, data + 1, 32);
-	msg.AddUInt8("type", data[33]);
-	if (length >= 35)
-		msg.AddUInt8("flags", data[34]);
-
-	if (length >= 67) {
-		char name[33] = {};
-		memcpy(name, data + 35, 32);
-		msg.AddString("name", name);
-	}
-
-	if (length >= 75) {
-		msg.AddInt32("latitude", static_cast<int32>(ReadLE32(data + 67)));
-		msg.AddInt32("longitude", static_cast<int32>(ReadLE32(data + 71)));
-	}
-
+	msg.AddData("pubkey", B_RAW_TYPE, data + 1, kPubKeySize);
 	msg.AddBool("is_new", data[0] == PUSH_NEW_ADVERT);
 	_PostToTarget(&msg, data, length);
 }
