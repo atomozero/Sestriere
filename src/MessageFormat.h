@@ -98,4 +98,13 @@ PathHashSize(uint8_t pathLength)
 }
 
 
+
+// Bytes for each hop in trace data: the lower two bits of its flags
+inline uint8_t
+TraceHopSize(uint8_t flags)
+{
+	return 1 << (flags & 3);
+}
+
+
 #endif // MESSAGEFORMAT_H

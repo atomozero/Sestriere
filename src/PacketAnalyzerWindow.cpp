@@ -37,6 +37,7 @@
 #include <ctime>
 
 #include "Constants.h"
+#include "MessageFormat.h"
 #include "Utils.h"
 
 
@@ -892,9 +893,9 @@ PacketAnalyzerWindow::_DecodePacket(CapturedPacket& packet,
 				int keyOffset = isV3 ? 4 : 1;
 
 				if (isV3 && rawLength > 3) {
-					packet.snr = (int8)rawData[1];
-					packet.rssi = (int8)rawData[2];
-					packet.pathLen = rawData[3];
+					packet.snr = (int8)rawData[1] / 4;
+					uint8 hops = PathHops(rawData[10]);
+					packet.pathLen = hops == kNoPath ? 0 : hops;
 				}
 
 				// Source = first 3 bytes of pubkey as hex
@@ -933,10 +934,10 @@ PacketAnalyzerWindow::_DecodePacket(CapturedPacket& packet,
 			// V3: [0]=code [1]=snr [2-3]=rsv [4]=chIdx [5]=pathLen
 			//     [6]=txtType [7-10]=ts [11+]=text
 			bool isV3 = (code == RSP_CHANNEL_MSG_RECV_V3);
-			if (isV3 && rawLength > 3) {
-				packet.snr = (int8)rawData[1];
-				packet.rssi = (int8)rawData[2];
-				packet.pathLen = rawData[3];
+			if (isV3 && rawLength > 5) {
+				packet.snr = (int8)rawData[1] / 4;
+				uint8 hops = PathHops(rawData[5]);
+				packet.pathLen = hops == kNoPath ? 0 : hops;
 			}
 
 			size_t textOff = isV3 ? 11 : 8;
@@ -1010,7 +1011,7 @@ PacketAnalyzerWindow::_DecodePacket(CapturedPacket& packet,
 		{
 			if (rawLength >= 12) {
 				uint8 pathLen = rawData[2];
-				uint8 numHops = (pathLen <= 1) ? pathLen : (pathLen / 4);
+				uint8 numHops = pathLen / TraceHopSize(rawData[3]);
 				snprintf(packet.summary, sizeof(packet.summary),
 					"Trace: %u hops", numHops);
 			} else {
@@ -1713,7 +1714,8 @@ PacketAnalyzerWindow::_FormatDecodedSection(const CapturedPacket* packet,
 
 			if (packet->payloadSize >= 12) {
 				uint8 pathLen = packet->payload[2];
-				uint8 numHops = (pathLen <= 1) ? pathLen : (pathLen / 4);
+				uint8 numHops
+					= pathLen / TraceHopSize(packet->payload[3]);
 				char buf[64];
 				snprintf(buf, sizeof(buf), "  Hops:     %u\n", numHops);
 				output << buf;

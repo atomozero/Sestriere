@@ -89,12 +89,13 @@ struct TracePathHop {
 struct TraceRoute {
 	uint8		destKeyPrefix[kPubKeyPrefixSize];
 	uint8		numHops;			// Number of intermediate hops
+	uint8		hopSize;			// Bytes known of each hop's key
 	TracePathHop	hops[16];		// Max 16 hops
 	int8		destSnr;			// Raw destination SNR byte
 	uint32		timestamp;			// When trace was performed
 	float		animPhase;			// Animation phase for trace highlight
 
-	TraceRoute() : numHops(0), destSnr(0), timestamp(0), animPhase(0) {
+	TraceRoute() : numHops(0), hopSize(1), destSnr(0), timestamp(0), animPhase(0) {
 		memset(destKeyPrefix, 0, sizeof(destKeyPrefix));
 	}
 };

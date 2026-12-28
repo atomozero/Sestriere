@@ -7255,7 +7255,7 @@ MainWindow::_HandlePushTraceData(const uint8* data, size_t length)
 	}
 
 	uint8 pl = data[2];
-	uint8 nh = (pl <= 1) ? pl : (pl / 4);
+	uint8 nh = length >= 4 ? pl / TraceHopSize(data[3]) : 0;
 	_LogMessage("INFO", BString().SetToFormat(
 		"Trace data received: pathLen=%d, numHops=%d, frameLen=%d",
 		(int)pl, (int)nh, (int)length));
@@ -7287,7 +7287,7 @@ MainWindow::_HandlePushTraceData(const uint8* data, size_t length)
 		fPingTimeoutRunner = NULL;
 
 		uint8 pathLen = (length >= 3) ? data[2] : 0;
-		uint8 hops = (pathLen <= 1) ? pathLen : (pathLen / 4);
+		uint8 hops = length >= 4 ? pathLen / TraceHopSize(data[3]) : 0;
 		ContactInfo* target = _FindContactByPrefix(
 			fPingTargetKey, kPubKeyPrefixSize);
 		const char* name = (target && target->name[0])
@@ -7327,7 +7327,7 @@ MainWindow::_HandlePushTraceData(const uint8* data, size_t length)
 	// Log trace path summary
 	if (length >= 12) {
 		uint8 pl = data[2];
-		uint8 nh = (pl <= 1) ? pl : (pl / 4);
+		uint8 nh = pl / TraceHopSize(data[3]);
 		_LogMessage("TRACE", BString().SetToFormat(
 			"Trace path: %d hops, flags=0x%02X", nh, data[3]));
 	}

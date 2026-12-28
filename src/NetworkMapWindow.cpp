@@ -8,6 +8,7 @@
 #include "NetworkMapWindow.h"
 
 #include "Constants.h"
+#include "MessageFormat.h"
 #include "DatabaseManager.h"
 
 #include <Application.h>
@@ -803,11 +804,7 @@ NetworkMapView::BuildEdgesFromTrace(const TraceRoute& route)
 
 	uint32 now = (uint32)time(NULL);
 
-	// Determine match length: 4 bytes for multi-hop, 1 for legacy single-byte
-	size_t matchLen = (route.numHops == 1 &&
-		route.hops[0].hopPrefix[1] == 0 &&
-		route.hops[0].hopPrefix[2] == 0 &&
-		route.hops[0].hopPrefix[3] == 0) ? 1 : 4;
+	size_t matchLen = route.hopSize >= 4 ? 4 : route.hopSize;
 
 	// Build chain: self → hop1 → hop2 → ... → dest
 	uint8 selfPrefix[kPubKeyPrefixSize];
@@ -3207,29 +3204,20 @@ NetworkMapWindow::HandleTraceData(const uint8* data, size_t length)
 	// [12..12+pathLen-1]  = hop identifiers
 	// [12+pathLen..]      = SNR bytes (numHops + 1 values)
 	//
-	// Hop format depends on pathLen:
-	// - pathLen=1: single 1-byte hash (legacy single-hop)
-	// - pathLen>=4: N hops × 4-byte pubkey prefix (numHops = pathLen / 4)
+	// The flags give the size of each hop identifier
 
 	if (length < 12)
 		return;
 
 	uint8 pathLen = data[2];
 
-	// Determine number of hops and hop identifier size
-	uint8 numHops;
-	uint8 hopSize;
-	if (pathLen <= 1) {
-		numHops = pathLen;	// 0 or 1
-		hopSize = 1;		// single-byte hash
-	} else {
-		hopSize = 4;		// 4-byte pubkey prefix per hop
-		numHops = pathLen / hopSize;
-	}
+	uint8 hopSize = TraceHopSize(data[3]);
+	uint8 numHops = pathLen / hopSize;
 	if (numHops > 16) numHops = 16;
 
 	TraceRoute route;
 	route.numHops = numHops;
+	route.hopSize = hopSize;
 	route.timestamp = (uint32)time(NULL);
 
 	// Identify destination: try tag bytes [4-7] as 4-byte prefix match
@@ -3263,11 +3251,10 @@ NetworkMapWindow::HandleTraceData(const uint8* data, size_t length)
 		if (hopStart + hopSize > length)
 			break;
 
-		if (hopSize == 4) {
+		if (hopSize >= 4) {
 			memcpy(route.hops[i].hopPrefix, data + hopStart, 4);
 		} else {
-			// Legacy 1-byte hash — store in first byte
-			route.hops[i].hopPrefix[0] = data[hopStart];
+			memcpy(route.hops[i].hopPrefix, data + hopStart, hopSize);
 		}
 	}
 

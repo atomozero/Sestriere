@@ -30,6 +30,8 @@ main()
 	assert(PathHops(0x81) == 1 && PathHashSize(0x81) == 3);
 	assert(PathHops(0xff) == 0xff);
 
+	assert(TraceHopSize(0) == 1 && TraceHopSize(1) == 2 && TraceHopSize(2) == 4);
+
 	printf("test_message_format: all tests passed\n");
 	return 0;
 }

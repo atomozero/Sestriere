@@ -21,6 +21,7 @@
 #include <cstdio>
 
 #include "Constants.h"
+#include "MessageFormat.h"
 
 
 static const uint32 MSG_START_TRACE = 'sttr';
@@ -713,8 +714,7 @@ TracePathWindow::ParseTraceData(const uint8* data, size_t length)
 	// [12..12+pathLen-1]  = hop identifiers
 	// [12+pathLen..]      = SNR bytes (numHops + 1 values)
 	//
-	// pathLen=1: single 1-byte hash (legacy)
-	// pathLen>=4: N hops x 4-byte pubkey prefix (numHops = pathLen / 4)
+	// The flags give the size of each hop identifier
 
 	if (length < 12) {
 		// Direct path or too short
@@ -724,15 +724,8 @@ TracePathWindow::ParseTraceData(const uint8* data, size_t length)
 
 	uint8 pathLen = data[2];
 
-	uint8 numHops;
-	uint8 hopSize;
-	if (pathLen <= 1) {
-		numHops = pathLen;
-		hopSize = 1;
-	} else {
-		hopSize = 4;
-		numHops = pathLen / hopSize;
-	}
+	uint8 hopSize = TraceHopSize(data[3]);
+	uint8 numHops = pathLen / hopSize;
 
 	size_t hashOffset = 12;
 	size_t snrOffset = hashOffset + pathLen;
@@ -746,7 +739,7 @@ TracePathWindow::ParseTraceData(const uint8* data, size_t length)
 
 		size_t hopStart = hashOffset + (size_t)i * hopSize;
 		if (hopStart + hopSize <= length) {
-			if (hopSize == 4) {
+			if (hopSize >= 4) {
 				memcpy(hop.pubKeyPrefix, data + hopStart, 4);
 				snprintf(hop.name, sizeof(hop.name),
 					"Hop #%d (%02X%02X%02X%02X)", i + 1,
