@@ -53,6 +53,7 @@ enum SensorType {
 // Forward declarations for local views
 class SensorCardView;
 class TelemetryChartView;
+class TelemetryContentView;
 
 
 // Sensor info — owns history data and back-pointer to card view
@@ -99,6 +100,7 @@ public:
 
 	virtual void		MessageReceived(BMessage* message);
 	virtual bool		QuitRequested();
+	virtual void		FrameResized(float width, float height);
 
 	// Public API (preserved)
 	void				AddTelemetryData(uint32 nodeId,
@@ -126,8 +128,9 @@ private:
 	BMessageRunner*		fRefreshRunner;
 
 	// UI components
-	BView*				fContentView;
+	TelemetryContentView*	fContentView;
 	BScrollView*		fContentScroll;
+	float				fContentWidth;
 	TelemetryChartView*	fChartView;
 	BStringView*		fFooterLabel;
 	BStringView*		fSummaryLabel;

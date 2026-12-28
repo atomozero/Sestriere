@@ -633,6 +633,53 @@ private:
 
 
 // ============================================================================
+// TelemetryContentView
+// ============================================================================
+
+// Holds the cards, placed by hand, and keeps the scroll bar in step with the
+// space there is.
+class TelemetryContentView : public BView {
+public:
+	TelemetryContentView()
+		:
+		BView("content", B_WILL_DRAW | B_FRAME_EVENTS),
+		fContentHeight(0)
+	{
+		SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+		// The window must not grow with the cards
+		SetExplicitMinSize(BSize(200, 100));
+	}
+
+	void SetContentHeight(float height)
+	{
+		fContentHeight = height;
+		_UpdateScrollBar();
+	}
+
+	void FrameResized(float width, float height) override
+	{
+		BView::FrameResized(width, height);
+		_UpdateScrollBar();
+	}
+
+private:
+	void _UpdateScrollBar()
+	{
+		BScrollBar* bar = ScrollBar(B_VERTICAL);
+		if (bar == NULL)
+			return;
+		float visible = Bounds().Height() + 1;
+		float hidden = fContentHeight - visible;
+		bar->SetRange(0, hidden > 0 ? hidden : 0);
+		bar->SetProportion(hidden > 0 ? visible / fContentHeight : 1);
+		bar->SetSteps(20, visible);
+	}
+
+	float	fContentHeight;
+};
+
+
+// ============================================================================
 // TelemetryWindow
 // ============================================================================
 
@@ -642,6 +689,7 @@ TelemetryWindow::TelemetryWindow(BWindow* parent)
 		B_ASYNCHRONOUS_CONTROLS | B_AUTO_UPDATE_SIZE_LIMITS),
 	fParent(parent),
 	fRefreshRunner(NULL),
+	fContentWidth(0),
 	fActiveTimeRange(0),
 	fSelectedSensor(NULL),
 	fCurrentTimeRange(60 * 1000000LL),
@@ -710,12 +758,8 @@ TelemetryWindow::_BuildLayout()
 	// Highlight active time range button
 	fTimeRangeButtons[fActiveTimeRange]->SetEnabled(false);
 
-	// Scrollable content area for sensor cards
-	// NOTE: fContentView uses MANUAL positioning (no layout).
-	// BScrollView + dynamic layout changes don't reliably update
-	// scroll ranges on Haiku R1 beta5. Manual sizing works correctly.
-	fContentView = new BView("content", B_WILL_DRAW);
-	fContentView->SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+	// Scrollable area for the sensor cards
+	fContentView = new TelemetryContentView();
 
 	fContentScroll = new BScrollView("content_scroll", fContentView,
 		0, false, true, B_NO_BORDER);
@@ -757,6 +801,17 @@ TelemetryWindow::_BuildLayout()
 
 
 void
+TelemetryWindow::FrameResized(float width, float height)
+{
+	BWindow::FrameResized(width, height);
+
+	// As many cards in a row as fit
+	if (fContentScroll->Bounds().Width() != fContentWidth)
+		_RebuildContent();
+}
+
+
+void
 TelemetryWindow::_RebuildContent()
 {
 	// Clear card back-pointers BEFORE deleting views to prevent
@@ -794,7 +849,8 @@ TelemetryWindow::_RebuildContent()
 	static const float kHeaderH = 28;
 	static const float kCardSpacing = 8;
 
-	float contentWidth = fContentScroll->Bounds().Width() - 14;
+	fContentWidth = fContentScroll->Bounds().Width();
+	float contentWidth = fContentWidth - 14;
 	if (contentWidth < 200)
 		contentWidth = 680;
 
@@ -863,28 +919,7 @@ TelemetryWindow::_RebuildContent()
 
 	y += kInset;
 
-	// Resize the content view to its full height so all cards are
-	// reachable.  Then update the scrollbar range manually — Haiku R1
-	// beta5 does not reliably propagate layout changes from a
-	// manually-positioned child through BScrollView.
-	fContentView->ResizeTo(contentWidth, y);
-	fContentView->SetExplicitMinSize(BSize(B_SIZE_UNSET, y));
-	fContentView->SetExplicitPreferredSize(BSize(B_SIZE_UNSET, y));
-
-	// Scrollbar: visible height may be 0 if the window hasn't laid
-	// out yet — defer to FrameResized in that case.
-	float visibleHeight = fContentScroll->Bounds().Height();
-	if (visibleHeight > 0) {
-		BScrollBar* vbar = fContentScroll->ScrollBar(B_VERTICAL);
-		if (vbar != NULL) {
-			float maxScroll = (y > visibleHeight)
-				? y - visibleHeight : 0;
-			vbar->SetRange(0, maxScroll);
-			vbar->SetProportion(visibleHeight / y);
-		}
-	}
-
-	fContentScroll->InvalidateLayout();
+	fContentView->SetContentHeight(y);
 	fContentView->Invalidate();
 
 	// Update summary
