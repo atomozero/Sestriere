@@ -929,10 +929,17 @@ void
 MainWindow::_RefreshPorts()
 {
 	BMessage ports;
-	if (SerialHandler::ListPorts(&ports) == B_OK) {
-		const char* port;
-		if (ports.FindString(kFieldPort, 0, &port) == B_OK) {
+	if (SerialHandler::ListPorts(&ports) != B_OK)
+		return;
+
+	// This port is connected to without asking.  Pseudo terminals are for the
+	// radio simulator and have to be chosen: they always exist, and may be the
+	// ones of a Terminal window.
+	const char* port;
+	for (int32 i = 0; ports.FindString(kFieldPort, i, &port) == B_OK; i++) {
+		if (strncmp(port, "/dev/tt/", 8) != 0) {
 			fSelectedPort = port;
+			break;
 		}
 	}
 }
