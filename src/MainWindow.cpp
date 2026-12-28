@@ -6971,7 +6971,8 @@ MainWindow::_HandleStats(const uint8* data, size_t length)
 			if (length >= 6) {
 				fNoiseFloor = (int8)ReadLE16(data + kStatsRadioNoiseOffset);
 				fLastRssi = (int8)data[kStatsRadioRssiOffset];
-				fLastSnr = (int8)data[kStatsRadioSnrOffset];
+				// The SNR is stored in quarters of a dB
+				fLastSnr = (int8)data[kStatsRadioSnrOffset] / 4;
 				fTopBar->SetRadioStats(fLastRssi, fLastSnr, fTxPackets, fRxPackets);
 
 				// Parse airtime if available

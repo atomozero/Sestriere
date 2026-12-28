@@ -116,6 +116,16 @@ test_v3_dm_snr_divided()
 }
 
 static void
+test_radio_stats_snr_divided()
+{
+	TEST("MainWindow.cpp: SNR of the radio stats divided by 4");
+	if (FileContains("../MainWindow.cpp", "kStatsRadioSnrOffset] / 4"))
+		PASS();
+	else
+		FAIL("SNR of the radio stats not divided by 4");
+}
+
+static void
 test_v3_dm_snr_has_comment()
 {
 	TEST("MainWindow.cpp: V3 DM SNR division has comment");
@@ -290,6 +300,7 @@ int main()
 	// V3 DM
 	test_v3_dm_snr_offset_defined();
 	test_v3_dm_snr_divided();
+	test_radio_stats_snr_divided();
 	test_v3_dm_snr_has_comment();
 
 	// V3 Channel

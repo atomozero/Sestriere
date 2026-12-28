@@ -345,7 +345,7 @@ SendStats(int fd, uint8_t subtype, uint16_t battMv, uint32_t uptime)
 		int16_t noiseFloor = -110;
 		memcpy(rsp + 2, &noiseFloor, 2);
 		rsp[4] = (uint8_t)-65;
-		rsp[5] = (uint8_t)8;
+		rsp[5] = (uint8_t)(8 * 4);	// quarters of a dB
 		SendFrame(fd, rsp, 6);
 	} else if (subtype == 2) {
 		uint32_t recv = 42;

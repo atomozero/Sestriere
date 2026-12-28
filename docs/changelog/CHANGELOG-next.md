@@ -52,4 +52,5 @@ the MeshCore firmware, not with a real radio yet.
 - The signal of a new contact was made up from its key
   ([#12](https://github.com/atomozero/Sestriere/issues/12)). The time a
   contact was last seen follows its adverts again.
+- The signal of your own radio was shown four times too strong.
 - A trace over more than one repeater shows all of them, each with its signal.
