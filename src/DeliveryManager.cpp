@@ -79,12 +79,13 @@ DeliveryManager::MessageReceived(BMessage* message)
 		{
 			uint32 ackCode = 0;
 			message->FindUInt32("ack_code", &ackCode);
-			// Match to most recent unacked pending message
-			for (int32 i = fPendingMessages.CountItems() - 1; i >= 0; i--) {
+			// The radio answers in the order of the messages
+			for (int32 i = 0; i < fPendingMessages.CountItems(); i++) {
 				PendingMessage* pm = fPendingMessages.ItemAt(i);
-				if (pm != NULL && !pm->gotRspSent) {
+				if (pm != NULL && pm->attemptCount > 0 && !pm->gotRspSent) {
 					pm->gotRspSent = true;
 					pm->expectedAck = ackCode;
+					_SetStatus(pm, DELIVERY_SENT);
 					break;
 				}
 			}
@@ -101,8 +102,7 @@ DeliveryManager::MessageReceived(BMessage* message)
 				PendingMessage* pm = fPendingMessages.ItemAt(i);
 				if (pm != NULL && pm->gotRspSent
 					&& pm->expectedAck == ackCode) {
-					_UpdateStatus(pm->contactKey, pm->chatViewIndex,
-						DELIVERY_CONFIRMED, rtt);
+					_SetStatus(pm, DELIVERY_CONFIRMED, rtt);
 					// Train predictor
 					uint8 pathLen = 0;
 					ContactInfo* c = fContactManager->FindByPrefix(
@@ -302,10 +302,17 @@ DeliveryManager::_FailMessage(PendingMessage* pending)
 		"Message delivery failed after %d attempt(s)",
 		(int)pending->attemptCount).String());
 
-	_UpdateStatus(pending->contactKey, pending->chatViewIndex,
-		DELIVERY_FAILED);
+	_SetStatus(pending, DELIVERY_FAILED);
+}
 
-	// Update in-memory ChatMessage
+
+// Shows the status and keeps it, in memory and in the database
+void
+DeliveryManager::_SetStatus(const PendingMessage* pending, uint8 status,
+	uint32 rtt)
+{
+	_UpdateStatus(pending->contactKey, pending->chatViewIndex, status, rtt);
+
 	ContactInfo* contact = fContactManager->FindByPrefix(
 		pending->pubKey, kPubKeyPrefixSize);
 	if (contact != NULL) {
@@ -313,16 +320,16 @@ DeliveryManager::_FailMessage(PendingMessage* pending)
 			ChatMessage* msg = contact->messages.ItemAt(i);
 			if (msg != NULL && msg->isOutgoing
 				&& msg->timestamp == pending->timestamp
-				&& msg->deliveryStatus != DELIVERY_CONFIRMED
-				&& msg->deliveryStatus != DELIVERY_SENT) {
-				msg->deliveryStatus = DELIVERY_FAILED;
+				&& strcmp(msg->text, pending->text) == 0) {
+				msg->deliveryStatus = status;
+				msg->roundTripMs = rtt;
 				break;
 			}
 		}
 	}
 
 	DatabaseManager::Instance()->UpdateMessageDeliveryStatus(
-		pending->contactKey, pending->timestamp, DELIVERY_FAILED, 0);
+		pending->contactKey, pending->timestamp, status, rtt);
 }
 
 

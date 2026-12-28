@@ -64,6 +64,8 @@ private:
 			void			_RetryMessage(PendingMessage* pending);
 			void			_FailMessage(PendingMessage* pending);
 			void			_Log(const char* prefix, const char* text);
+			void			_SetStatus(const PendingMessage* pending,
+								uint8 status, uint32 rtt = 0);
 			void			_UpdateStatus(const char* contactKey,
 								int32 chatIdx, uint8 status,
 								uint32 rtt = 0, uint8 retryCount = 0);
