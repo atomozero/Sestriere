@@ -388,25 +388,29 @@ static void
 SendIncomingDM(int fd, const SimulatedContact& contact, const char* text,
 	int8_t snr)
 {
-	// V3 DM format (matches Sestriere Constants.h):
-	// [0]=0x10, [1]=snr, [2]=rssi, [3]=pathLen,
+	// V3 DM format:
+	// [0]=0x10, [1]=snr * 4, [2-3]=reserved,
 	// [4-9]=pubkey prefix (6 bytes), [10]=pathLen, [11]=txtType,
 	// [12-15]=timestamp (uint32 LE), [16+]=text
+	// The posts of a room are signed: type 2, and the first 4 bytes of the
+	// author's key before the text.
+	bool isRoom = contact.type == 3;
+	int textOffset = isRoom ? 20 : 16;
 	int textLen = strlen(text);
-	int payloadLen = 16 + textLen + 1;
+	int payloadLen = textOffset + textLen;
 	uint8_t* rsp = (uint8_t*)malloc(payloadLen);
 	memset(rsp, 0, payloadLen);
 
 	rsp[0] = 0x10;
-	rsp[1] = (uint8_t)snr;
-	rsp[2] = (uint8_t)-65;          // RSSI
-	rsp[3] = 1;                     // pathLen
+	rsp[1] = (uint8_t)(snr * 4);
 	memcpy(rsp + 4, contact.pubKey, 6);  // 6-byte pubkey prefix only
-	rsp[10] = 1;                    // pathLen (duplicate)
-	rsp[11] = 0;                    // txtType (plain text)
+	rsp[10] = 1;                    // pathLen
+	rsp[11] = isRoom ? 2 : 0;       // txtType
 	uint32_t ts = (uint32_t)time(NULL);
 	memcpy(rsp + 12, &ts, 4);       // timestamp at [12-15]
-	memcpy(rsp + 16, text, textLen + 1);  // text at [16+]
+	if (isRoom)
+		memcpy(rsp + 16, sDefaultContacts[0].pubKey, 4);
+	memcpy(rsp + textOffset, text, textLen);
 
 	SendFrame(fd, rsp, payloadLen);
 	free(rsp);
@@ -418,7 +422,7 @@ SendChannelMsg(int fd, const SimulatedContact& contact, const char* text,
 	int8_t snr)
 {
 	// V3 Channel format (matches Sestriere Constants.h):
-	// [0]=0x11, [1]=snr, [2-3]=reserved,
+	// [0]=0x11, [1]=snr * 4, [2-3]=reserved,
 	// [4]=channelIdx, [5]=pathLen, [6]=txtType,
 	// [7-10]=timestamp (uint32 LE), [11+]=text
 	(void)contact;  // channel messages don't include sender pubkey
@@ -428,7 +432,7 @@ SendChannelMsg(int fd, const SimulatedContact& contact, const char* text,
 	memset(rsp, 0, payloadLen);
 
 	rsp[0] = 0x11;
-	rsp[1] = (uint8_t)snr;
+	rsp[1] = (uint8_t)(snr * 4);
 	rsp[2] = 0;                     // reserved
 	rsp[3] = 0;                     // reserved
 	rsp[4] = 0;                     // channelIdx (0 = public channel)
