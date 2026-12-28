@@ -101,10 +101,11 @@ SerialHandler::SetTarget(BHandler* target)
 status_t
 SerialHandler::Connect(const char* portName)
 {
-	BAutolock lock(fLock);
-
+	// Not with the lock held: this waits for the read thread, which may need it
 	if (fConnected)
 		Disconnect();
+
+	BAutolock lock(fLock);
 
 	fIsTcp = false;
 
