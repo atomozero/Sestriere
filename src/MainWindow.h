@@ -117,6 +117,7 @@ private:
 			// Protocol responses
 			void			_HandleDeviceInfo(const uint8* data, size_t length);
 			void			_HandleExportContact(const uint8* data, size_t length);
+			void			_RequestContacts(uint32 since);
 			void			_HandleContactsStart(const uint8* data, size_t length);
 			void			_HandleContact(const uint8* data, size_t length);
 			void			_HandleContactsEnd(const uint8* data, size_t length);
@@ -175,6 +176,7 @@ private:
 			// Contact helpers
 			void			_UpdateContactList();
 			void			_FilterContacts(const char* filter);
+			void			_ClearSelection();
 			void			_SelectContact(int32 index);
 			ContactItem*	_FindContactItemByPrefix(const uint8* prefix);
 			ContactInfo*	_FindContactByPrefix(const uint8* prefix, size_t prefixLen);
@@ -322,6 +324,9 @@ private:
 
 			// Contacts (owned by fContactManager)
 			bool			fSyncingContacts;
+			bool			fFullContactSync;
+			uint32			fContactsExpected;
+			uint32			fContactsReceived;
 			uint32			fContactsSince;
 			bool			fSyncingMessages;
 

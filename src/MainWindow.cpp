@@ -300,6 +300,9 @@ MainWindow::MainWindow()
 	fSelectedContact(-1),
 	fConnected(false),
 	fSyncingContacts(false),
+	fFullContactSync(false),
+	fContactsExpected(0),
+	fContactsReceived(0),
 	fContactsSince(0),
 	fSyncingMessages(false),
 	fChannels(10),
@@ -1088,8 +1091,7 @@ MainWindow::MessageReceived(BMessage* message)
 		}
 
 		case MSG_SYNC_CONTACTS:
-			fSyncingContacts = true;
-			fProtocol->SendGetContacts(fContactsSince);
+			_RequestContacts(fContactsSince);
 			break;
 
 		case MSG_SEND_ADVERT:
@@ -1817,8 +1819,7 @@ MainWindow::MessageReceived(BMessage* message)
 				fProtocol->SendDeviceQuery();
 				fProtocol->SendExportSelf();
 				fProtocol->SendSelfAdvert();
-				fSyncingContacts = true;
-				fProtocol->SendGetContacts();
+				_RequestContacts(0);
 				fProtocol->SendGetBattery();
 				fProtocol->SendGetStats();
 
@@ -1884,8 +1885,7 @@ MainWindow::MessageReceived(BMessage* message)
 			fAutoSyncRunner = NULL;
 			if (fConnected) {
 				_LogMessage("INFO", "Auto-syncing contacts after new node discovery");
-				fSyncingContacts = true;
-				fProtocol->SendGetContacts(fContactsSince);
+				_RequestContacts(fContactsSince);
 			}
 			break;
 		}
@@ -2448,7 +2448,9 @@ MainWindow::MessageReceived(BMessage* message)
 					_LogMessage("ERROR", "Failed to remove contact");
 					break;
 				}
-				// Schedule auto-sync after 3s
+				// Schedule auto-sync after 3s, of all contacts: the others
+				// do not tell which ones are gone
+				fContactsSince = 0;
 				delete fAutoSyncRunner;
 				fAutoSyncRunner = NULL;
 				BMessage syncMsg(MSG_AUTO_SYNC_CONTACTS);
@@ -3851,7 +3853,7 @@ MainWindow::MessageReceived(BMessage* message)
 				logMsg.SetToFormat("Profile: importing %d contacts...",
 					(int)count);
 				_LogMessage("INFO", logMsg.String());
-				fProtocol->SendGetContacts();
+				_RequestContacts(0);
 			}
 			break;
 		}
@@ -4403,6 +4405,24 @@ MainWindow::QuitRequested()
 
 
 void
+MainWindow::_ClearSelection()
+{
+	fSelectedContact = -1;
+	fSendingToChannel = false;
+	fChatHeader->SetContact(NULL);
+	fChatHeader->SetConsoleMode(false);
+	fChatView->SetCurrentContact(NULL);
+	fInfoPanel->Clear();
+	_ShowAdminToolbar(false);
+	fMessageInput->SetEnabled(false);
+	fSendButton->SetEnabled(false);
+	fAttachButton->SetEnabled(false);
+	fGifButton->SetEnabled(false);
+	fVoiceButton->SetEnabled(false);
+}
+
+
+void
 MainWindow::_SelectContact(int32 index)
 {
 	if (index < 0 || index >= fContactList->CountItems())
@@ -4525,18 +4545,7 @@ MainWindow::_SelectContact(int32 index)
 			}
 		}
 	} else {
-		// Nothing selected
-		fSendingToChannel = false;
-		fChatHeader->SetContact(NULL);
-		fChatHeader->SetConsoleMode(false);
-		fChatView->SetCurrentContact(NULL);
-		fInfoPanel->Clear();
-		_ShowAdminToolbar(false);
-		fMessageInput->SetEnabled(false);
-		fSendButton->SetEnabled(false);
-		fAttachButton->SetEnabled(false);
-		fGifButton->SetEnabled(false);
-		fVoiceButton->SetEnabled(false);
+		_ClearSelection();
 	}
 
 	_UpdateCharCounter();
@@ -5136,8 +5145,7 @@ MainWindow::_HandleFrameMessage(BMessage* message)
 			_LogMessage("INFO", "Path updated for a contact — re-syncing");
 			// Path changed: re-sync contacts to get fresh outPath data
 			if (fConnected && !fSyncingContacts) {
-				fSyncingContacts = true;
-				fProtocol->SendGetContacts(fContactsSince);
+				_RequestContacts(fContactsSince);
 			}
 			break;
 		case PUSH_TRACE_DATA:
@@ -5492,10 +5500,10 @@ MainWindow::_HandlePushContactDeleted(const uint8* data, size_t length)
 		"Contact auto-deleted by device: %s (%s)",
 		contactName.String(), keyHex));
 
-	// Re-sync contacts to update the list
+	// Re-sync all contacts to update the list, now or the next time
+	fContactsSince = 0;
 	if (fConnected && !fSyncingContacts) {
-		fSyncingContacts = true;
-		fProtocol->SendGetContacts(0);
+		_RequestContacts(0);
 	}
 }
 
@@ -5754,6 +5762,15 @@ MainWindow::_HandleExportContact(const uint8* data, size_t length)
 
 
 void
+MainWindow::_RequestContacts(uint32 since)
+{
+	fSyncingContacts = true;
+	fFullContactSync = since == 0;
+	fProtocol->SendGetContacts(since);
+}
+
+
+void
 MainWindow::_HandleContactsStart(const uint8* data, size_t length)
 {
 	uint32 count = 0;
@@ -5762,9 +5779,11 @@ MainWindow::_HandleContactsStart(const uint8* data, size_t length)
 	}
 	_LogMessage("INFO", BString().SetToFormat("Receiving contacts (expected: %u)...", count));
 
-	// Move existing contacts to temporary storage to preserve message history
-	// They will be matched with incoming contacts in _HandleContact
-	fContactManager->OldContacts().MakeEmpty();
+	fContactsExpected = count;
+	fContactsReceived = 0;
+
+	// Set the contacts aside; _HandleContact() takes back the ones that arrive.
+	// After an interrupted sync there may be some already.
 	while (fContactManager->Contacts().CountItems() > 0) {
 		ContactInfo* contact = fContactManager->Contacts().RemoveItemAt(0);
 		if (contact != NULL)
@@ -5782,8 +5801,25 @@ MainWindow::_HandleContact(const uint8* data, size_t length)
 		return;
 	}
 
-	ContactInfo* contact = new ContactInfo();
-	memcpy(contact->publicKey, data + kContactPubKeyOffset, kPubKeySize);
+	fContactsReceived++;
+
+	// Update the contact that is already there, with its messages: the chat and
+	// the information panel point to it.
+	const uint8* publicKey = data + kContactPubKeyOffset;
+	ContactInfo* contact = NULL;
+	OwningObjectList<ContactInfo>& oldContacts = fContactManager->OldContacts();
+	for (int32 i = 0; i < oldContacts.CountItems(); i++) {
+		ContactInfo* old = oldContacts.ItemAt(i);
+		if (old != NULL
+			&& memcmp(old->publicKey, publicKey, kPubKeyPrefixSize) == 0) {
+			contact = oldContacts.RemoveItemAt(i);
+			break;
+		}
+	}
+	if (contact == NULL)
+		contact = new ContactInfo();
+
+	memcpy(contact->publicKey, publicKey, kPubKeySize);
 	contact->type = data[kContactTypeOffset];
 	contact->flags = data[kContactFlagsOffset];
 	{
@@ -5810,23 +5846,6 @@ MainWindow::_HandleContact(const uint8* data, size_t length)
 	contact->latitude = ReadLE32Signed(data + kContactLatOffset);
 	contact->longitude = ReadLE32Signed(data + kContactLonOffset);
 	contact->isValid = true;
-
-	// Look for existing contact to preserve message history
-	for (int32 i = 0; i < fContactManager->OldContacts().CountItems(); i++) {
-		ContactInfo* old = fContactManager->OldContacts().ItemAt(i);
-		if (old != NULL && memcmp(old->publicKey, contact->publicKey, kPubKeyPrefixSize) == 0) {
-			// Transfer message history from old contact
-			while (old->messages.CountItems() > 0) {
-				ChatMessage* msg = old->messages.RemoveItemAt(0);
-				if (msg != NULL)
-					contact->messages.AddItem(msg);
-			}
-			// Remove old contact from temp list (will be deleted at end)
-			fContactManager->OldContacts().RemoveItemAt(i);
-			delete old;
-			break;
-		}
-	}
 
 	fContactManager->Contacts().AddItem(contact);
 
@@ -5866,14 +5885,24 @@ MainWindow::_HandleContactsEnd(const uint8* data, size_t length)
 			| ((uint32)data[4] << 24);
 	}
 
-	// Contacts remaining in fOldContacts were not returned by the device.
-	// In an incremental sync they are simply unchanged — put them back.
-	// In a full sync (since==0) the device sends everyone, so leftovers
-	// are truly gone and can be discarded.
-	while (fContactManager->OldContacts().CountItems() > 0) {
-		ContactInfo* old = fContactManager->OldContacts().RemoveItemAt(0);
-		if (old != NULL)
+	// The contacts still set aside did not arrive.  They are gone from the
+	// device if it has sent all of them, otherwise they have not changed.
+	bool complete = fFullContactSync && fContactsReceived >= fContactsExpected;
+	OwningObjectList<ContactInfo>& oldContacts = fContactManager->OldContacts();
+	while (oldContacts.CountItems() > 0) {
+		ContactInfo* old = oldContacts.RemoveItemAt(0);
+		if (old == NULL)
+			continue;
+		if (!complete) {
 			fContactManager->Contacts().AddItem(old);
+			continue;
+		}
+
+		if (fChatView->CurrentContact() == old)
+			_ClearSelection();
+		if (fInfoPanel->GetContact() == old)
+			fInfoPanel->Clear();
+		delete old;
 	}
 
 	_UpdateContactList();
@@ -5882,7 +5911,7 @@ MainWindow::_HandleContactsEnd(const uint8* data, size_t length)
 		(int)fContactManager->Contacts().CountItems()));
 
 	// Load saved messages after contacts are available.
-	// On re-sync, messages were already transferred from fOldContacts —
+	// On re-sync the contacts have kept their messages —
 	// skip DB load to avoid duplicates.
 	bool hasExistingMessages = false;
 	for (int32 i = 0; i < fContactManager->Contacts().CountItems(); i++) {
@@ -5894,24 +5923,6 @@ MainWindow::_HandleContactsEnd(const uint8* data, size_t length)
 	}
 	if (!hasExistingMessages)
 		_LoadMessages();
-
-	// Re-select a logged-in contact after list rebuild if any session active
-	if (fAdminSessions.CountItems() > 0) {
-		AdminSession* first = fAdminSessions.ItemAt(0);
-		if (first != NULL) {
-			for (int32 i = 0; i < fContactList->CountItems(); i++) {
-				ContactItem* item = dynamic_cast<ContactItem*>(
-					fContactList->ItemAt(i));
-				if (item != NULL && !item->IsChannel()
-					&& memcmp(item->GetContact().publicKey,
-						first->key, kPubKeyPrefixSize) == 0) {
-					fContactList->Select(i);
-					_SelectContact(i);
-					break;
-				}
-			}
-		}
-	}
 
 	// Drain outbox: send any queued messages from offline period
 	BMessenger(fDeliveryManager, this).SendMessage(MSG_DELIVERY_DRAIN);
@@ -7470,13 +7481,9 @@ MainWindow::_HandlePushLoginResult(const uint8* data, size_t length)
 			}
 		}
 
-		// Force full contact sync after login.  An incremental sync
-		// (fContactsSince != 0) may return zero contacts if none changed
-		// since the last sync, but _HandleContactsStart() already moved
-		// all contacts to fOldContacts — leaving the list empty.
-		fSyncingContacts = true;
+		// Sync all contacts after the login
 		fContactsSince = 0;
-		fProtocol->SendGetContacts(0);
+		_RequestContacts(0);
 		fProtocol->SendGetBattery();
 		fProtocol->SendGetStats();
 
@@ -8079,6 +8086,8 @@ MainWindow::_OnDisconnected()
 	}
 
 	// --- Multi-companion: clear all state for clean reconnect ---
+	fSyncingContacts = false;
+	_ClearSelection();
 	fContactManager->Contacts().MakeEmpty();
 	fContactManager->OldContacts().MakeEmpty();
 	fContactsSince = 0;
@@ -8456,10 +8465,14 @@ MainWindow::_FindContactItemByPrefix(const uint8* prefix)
 ContactInfo*
 MainWindow::_FindContactByPrefix(const uint8* prefix, size_t prefixLen)
 {
-	for (int32 i = 0; i < fContactManager->Contacts().CountItems(); i++) {
-		ContactInfo* contact = fContactManager->Contacts().ItemAt(i);
-		if (contact != NULL && contact->isValid) {
-			if (memcmp(contact->publicKey, prefix, prefixLen) == 0)
+	// During a sync some contacts are set aside, but they are still valid
+	OwningObjectList<ContactInfo>* lists[]
+		= {&fContactManager->Contacts(), &fContactManager->OldContacts()};
+	for (size_t i = 0; i < B_COUNT_OF(lists); i++) {
+		for (int32 j = 0; j < lists[i]->CountItems(); j++) {
+			ContactInfo* contact = lists[i]->ItemAt(j);
+			if (contact != NULL && contact->isValid
+				&& memcmp(contact->publicKey, prefix, prefixLen) == 0)
 				return contact;
 		}
 	}
