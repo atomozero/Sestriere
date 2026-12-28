@@ -618,10 +618,10 @@ FrameParser::_ParseSendConfirmed(const uint8* data, size_t length)
 void
 FrameParser::_ParseMsgSent(const uint8* data, size_t length)
 {
-	// RSP_SENT: [0]=code [1-4]=ackCode(u32 LE)
+	// RSP_SENT: [0]=code [1]=flood [2-5]=ackCode(u32 LE) [6-9]=timeout
 	BMessage msg(MSG_FRAME_MSG_SENT);
-	if (length >= 5)
-		msg.AddUInt32("ack_code", ReadLE32(data + 1));
+	if (length >= 6)
+		msg.AddUInt32("ack_code", ReadLE32(data + 2));
 	_PostToTarget(&msg, data, length);
 }
 
@@ -693,8 +693,6 @@ FrameParser::_ParseLoginResult(const uint8* data, size_t length, bool success)
 {
 	BMessage msg(MSG_FRAME_LOGIN_RESULT);
 	msg.AddBool("success", success);
-	if (length > 1)
-		msg.AddData("raw", B_RAW_TYPE, data + 1, length - 1);
 	_PostToTarget(&msg, data, length);
 }
 
@@ -757,8 +755,6 @@ FrameParser::_ParseSignResponse(const uint8* data, size_t length, bool isStart)
 {
 	BMessage msg(MSG_FRAME_SIGN_RESPONSE);
 	msg.AddBool("is_start", isStart);
-	if (length > 1)
-		msg.AddData("raw", B_RAW_TYPE, data + 1, length - 1);
 	_PostToTarget(&msg, data, length);
 }
 

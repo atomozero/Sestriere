@@ -289,6 +289,27 @@ TestRawData()
 }
 
 
+// The window works on the whole frame, starting with its code
+static void
+TestWholeFrame()
+{
+	printf("  TestWholeFrame...");
+	for (int code = 0; code < 256; code++) {
+		uint8 frame[172];
+		for (size_t i = 0; i < sizeof(frame); i++)
+			frame[i] = (uint8)(i + 1);
+		frame[0] = (uint8)code;
+		BMessage msg = ParseAndWait(frame, sizeof(frame));
+		const void* raw = NULL;
+		ssize_t size = 0;
+		assert(msg.FindData("raw", B_RAW_TYPE, &raw, &size) == B_OK);
+		assert(size == (ssize_t)sizeof(frame));
+		assert(memcmp(raw, frame, size) == 0);
+	}
+	printf(" PASS\n");
+}
+
+
 int
 main()
 {
@@ -310,6 +331,7 @@ main()
 	TestAutoAddConfig();
 	TestCurrTime();
 	TestRawData();
+	TestWholeFrame();
 
 	Teardown();
 

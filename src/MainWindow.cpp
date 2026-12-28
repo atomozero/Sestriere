@@ -4947,10 +4947,10 @@ MainWindow::_ParseFrame(const uint8* data, size_t length)
 					keyOffset = 4; break;
 				case RSP_CONTACT_MSG_RECV:
 					keyOffset = 1; break;
-				case PUSH_ADVERT:
-				case PUSH_NEW_ADVERT:
 				case PUSH_TELEMETRY_RESPONSE:
 					keyOffset = 2; break;
+				case PUSH_ADVERT:
+				case PUSH_NEW_ADVERT:
 				case RSP_CONTACT:
 					keyOffset = 1; break;
 				case RSP_SELF_INFO:

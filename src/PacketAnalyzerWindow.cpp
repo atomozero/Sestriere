@@ -1025,10 +1025,10 @@ PacketAnalyzerWindow::_DecodePacket(CapturedPacket& packet,
 		{
 			strlcpy(packet.summary, "Telemetry response",
 				sizeof(packet.summary));
-			if (rawLength >= 7) {
+			if (rawLength >= 8) {
 				snprintf(packet.sourceStr, sizeof(packet.sourceStr),
 					"%02X%02X%02X",
-					rawData[1], rawData[2], rawData[3]);
+					rawData[2], rawData[3], rawData[4]);
 			}
 			break;
 		}
