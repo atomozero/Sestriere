@@ -4724,36 +4724,6 @@ MainWindow::_SendTextMessage(const char* text)
 	// CLI commands.
 	uint8 txtType = TXT_TYPE_PLAIN;
 
-	// SMAZ compression for peer-to-peer DMs only (both sides must be
-	// Sestriere).  Room and repeater messages are forwarded to all
-	// connected clients — stock MeshCore apps don't understand the
-	// "s:" prefix and render compressed bytes as garbage (#13, #14).
-	char smazBuf[256];
-	const char* wireText = text;
-	size_t wireLen = textLen;
-
-	bool isRoomOrRepeater = (contact->type == 2 || contact->type == 3);
-	bool isSpecialMsg = GiphyClient::IsGifMessage(text)
-		|| VoiceSessionManager::IsVoiceEnvelope(text)
-		|| ImageSessionManager::IsImageEnvelope(text)
-		|| (textLen > 2 && text[0] == 'r' && text[1] == ':')   // reaction
-		|| (textLen > 2 && text[0] == 'S' && text[1] == ':');   // SAR marker
-	if (!isRoomOrRepeater && textLen > 4 && !isSpecialMsg) {
-		int compressed = SmazCompress(text, (int)textLen,
-			smazBuf + kSmazPrefixLen,
-			(int)(sizeof(smazBuf) - kSmazPrefixLen));
-		if (compressed > 0
-			&& (size_t)compressed + kSmazPrefixLen < textLen) {
-			memcpy(smazBuf, kSmazPrefix, kSmazPrefixLen);
-			wireText = smazBuf;
-			wireLen = (size_t)compressed + kSmazPrefixLen;
-			_LogMessage("DEBUG", BString().SetToFormat(
-				"SMAZ: %zu -> %zu bytes (%.0f%% saved)",
-				textLen, wireLen,
-				(1.0 - (double)wireLen / textLen) * 100.0));
-		}
-	}
-
 	uint32 timestamp = (uint32)time(NULL);
 
 	// Always store message (pending delivery) even if offline
@@ -4785,16 +4755,13 @@ MainWindow::_SendTextMessage(const char* text)
 	memcpy(pending->pubKey, contact->publicKey, kPubKeySize);
 	pending->timestamp = timestamp;
 	strlcpy(pending->text, text, sizeof(pending->text));
-	// Store wire text (compressed if applicable) for retries
-	memcpy(pending->wireText, wireText, wireLen);
-	pending->wireLen = wireLen;
 	pending->txtType = txtType;
 	pending->chatViewIndex = chatViewIdx;
 
 	// Try to send immediately if connected
 	if (fSerialHandler->IsConnected()) {
 		status_t sendResult = fProtocol->SendDM(contact->publicKey,
-			txtType, timestamp, wireText, wireLen);
+			txtType, timestamp, text, textLen);
 		if (sendResult == B_OK) {
 			fTopBar->FlashTx();
 			pending->attemptCount = 1;
@@ -4852,8 +4819,6 @@ MainWindow::_SendChannelMessage(const char* text)
 	// the "s:" prefix — they'd render the compressed bytes as garbage.
 	// Why: users reported every Sestriere channel message arriving as
 	//   "s:<binary junk>" on other clients.
-	const char* wireText = text;
-	size_t wireLen = textLen;
 
 	uint8 wireChannelIdx = (uint8)fSelectedChannelIdx;
 	uint32 timestamp = (uint32)time(NULL);
@@ -4869,7 +4834,7 @@ MainWindow::_SendChannelMessage(const char* text)
 	outMsg.snr = 0;
 
 	status_t sendResult = fProtocol->SendChannelMsg(wireChannelIdx,
-		timestamp, wireText, wireLen);
+		timestamp, text, textLen);
 	if (sendResult == B_OK) {
 		fTopBar->FlashTx();
 		outMsg.deliveryStatus = DELIVERY_SENT;
@@ -6258,26 +6223,12 @@ MainWindow::_HandleContactMsgRecv(const uint8* data, size_t length, bool isV3)
 	if (textLen > 0) memcpy(text, data + textOffset, textLen);
 	text[textLen] = '\0';
 
-	// Decompress SMAZ if message starts with "s:" prefix
-	if (SmazIsCompressed(text) && textLen > kSmazPrefixLen) {
-		char decoded[256];
-		int decompLen = SmazDecompress(text + kSmazPrefixLen,
-			(int)(textLen - kSmazPrefixLen), decoded,
-			(int)(sizeof(decoded) - 1));
-		if (decompLen > 0 && decompLen < (int)sizeof(decoded)) {
-			decoded[decompLen] = '\0';
-			strlcpy(text, decoded, sizeof(text));
-			textLen = (size_t)decompLen;
-		} else {
-			// Decompression failed — leave the text untouched.
-			// Stripping the "s:" prefix here would silently eat the
-			// first two characters of any real message that happened
-			// to start with "s:" (users on stock clients can write
-			// "s:ok" as plaintext), which is worse than showing the
-			// prefix verbatim.
-			_LogMessage("WARN", "SMAZ decompression failed — "
-				"showing message as-is");
-		}
+	// Sestriere up to 2.1 sent some direct messages compressed
+	char decoded[256];
+	int decodedLen = SmazDecodeMessage(text, textLen, decoded, sizeof(decoded));
+	if (decodedLen > 0) {
+		strlcpy(text, decoded, sizeof(text));
+		textLen = (size_t)decodedLen;
 	}
 
 	// Handle reaction messages (DM: senderName=NULL)
@@ -6626,9 +6577,6 @@ MainWindow::_HandleChannelMsgRecv(const uint8* data, size_t length, bool isV3)
 		// Extract message (after ": ")
 		strlcpy(messageText, colonPos + 2, sizeof(messageText));
 	}
-
-	// Note: SMAZ compression is never applied to channel messages (only
-	// peer-to-peer DMs). No decompression needed here.
 
 	// Handle reaction messages (channel: senderName included in hash)
 	uint16 reactionHash;
@@ -7850,10 +7798,8 @@ MainWindow::_DrainOutbox()
 			continue;  // Already attempted — skip
 
 		// Use compressed wire text if available, else fallback to plaintext
-		const char* sendText = pending->wireLen > 0
-			? pending->wireText : pending->text;
-		size_t sendLen = pending->wireLen > 0
-			? pending->wireLen : strlen(pending->text);
+		const char* sendText = pending->text;
+		size_t sendLen = strlen(pending->text);
 		status_t result = fProtocol->SendDM(pending->pubKey,
 			pending->txtType, pending->timestamp,
 			sendText, sendLen);
@@ -7919,10 +7865,8 @@ MainWindow::_RetryMessage(PendingMessage* pending)
 
 	// Re-send via protocol with attempt number (0-based on wire)
 	// Use compressed wire text for retries (saves LoRa airtime)
-	const char* retryText = pending->wireLen > 0
-		? pending->wireText : pending->text;
-	size_t retryLen = pending->wireLen > 0
-		? pending->wireLen : strlen(pending->text);
+	const char* retryText = pending->text;
+	size_t retryLen = strlen(pending->text);
 	uint8 wireAttempt = (pending->attemptCount > 1)
 		? (uint8)(pending->attemptCount - 1) : 0;
 	status_t sendResult = fProtocol->SendDM(pending->pubKey,

@@ -237,17 +237,6 @@ TestTextExtractionSafety()
 }
 
 static void
-TestSmazDecompressionBounds()
-{
-	printf("  TestSmazDecompressionBounds...");
-	assert(FileContains("MainWindow.cpp", "char decoded[256]"));
-	assert(FileContains("MainWindow.cpp", "decompLen > 0"));
-	assert(FileContains("MainWindow.cpp", "decompLen < (int)sizeof(decoded)"));
-	assert(FileContains("MainWindow.cpp", "textLen > kSmazPrefixLen"));
-	printf(" PASS\n");
-}
-
-static void
 TestNoFormatStringVulns()
 {
 	printf("  TestNoFormatStringVulns...");
@@ -381,7 +370,6 @@ int main()
 	TestReadLE32BoundsProtection();
 	TestContactFrameValidation();
 	TestTextExtractionSafety();
-	TestSmazDecompressionBounds();
 	TestNoFormatStringVulns();
 	TestConnectResetsFrameState();
 	TestSetRawModeLocking();

@@ -228,10 +228,8 @@ DeliveryManager::_DrainOutbox()
 		if (pending == NULL || pending->attemptCount > 0)
 			continue;
 
-		const char* sendText = pending->wireLen > 0
-			? pending->wireText : pending->text;
-		size_t sendLen = pending->wireLen > 0
-			? pending->wireLen : strlen(pending->text);
+		const char* sendText = pending->text;
+		size_t sendLen = strlen(pending->text);
 		status_t result = fProtocol->SendDM(pending->pubKey,
 			pending->txtType, pending->timestamp, sendText, sendLen);
 		if (result == B_OK) {
@@ -272,10 +270,8 @@ DeliveryManager::_RetryMessage(PendingMessage* pending)
 	if (pending->attemptCount > 1 && fProtocol != NULL)
 		fProtocol->SendResetPath(pending->pubKey);
 
-	const char* retryText = pending->wireLen > 0
-		? pending->wireText : pending->text;
-	size_t retryLen = pending->wireLen > 0
-		? pending->wireLen : strlen(pending->text);
+	const char* retryText = pending->text;
+	size_t retryLen = strlen(pending->text);
 	uint8 wireAttempt = (pending->attemptCount > 1)
 		? (uint8)(pending->attemptCount - 1) : 0;
 

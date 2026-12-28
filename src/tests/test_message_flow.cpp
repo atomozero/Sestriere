@@ -543,33 +543,6 @@ TestChannelDeliveryStatus()
 
 
 static void
-TestSmazCompressionGuards()
-{
-	printf("  TestSmazCompressionGuards...");
-
-	// SMAZ compression only attempted if:
-	// 1. textLen > 4
-	// 2. Not a GIF/voice/image envelope
-	// 3. Compressed output smaller than original
-
-	assert(FileContains("MainWindow.cpp", "textLen > 4"));
-	assert(FileContains("MainWindow.cpp", "IsGifMessage"));
-	assert(FileContains("MainWindow.cpp", "IsVoiceEnvelope"));
-	assert(FileContains("MainWindow.cpp", "IsImageEnvelope"));
-
-	// Decompression guard: rejects if decompLen <= 0 or >= sizeof(decoded)
-	assert(FileContains("MainWindow.cpp", "decompLen > 0"));
-	assert(FileContains("MainWindow.cpp", "decompLen < (int)sizeof(decoded)"));
-
-	// Fix: decompression failure leaves message as-is and logs warning
-	assert(FileContains("MainWindow.cpp", "SMAZ decompression failed"));
-	assert(FileContains("MainWindow.cpp", "showing message as-is"));
-
-	printf(" PASS\n");
-}
-
-
-static void
 TestPendingMessageRetryConstants()
 {
 	printf("  TestPendingMessageRetryConstants...");
@@ -704,13 +677,12 @@ int main()
 	TestAckCodeMatching();
 	TestDeliveryQueueLimit();
 	TestChannelDeliveryStatus();
-	TestSmazCompressionGuards();
 	TestPendingMessageRetryConstants();
 	TestDisconnectPendingCleanup();
 	TestRoomNickParserInCode();
 	TestDeleteMessageUsesInt64();
 	TestImageEnvelopeSession();
 
-	printf("\n=== All 19 message flow tests passed (7 bug fixes verified) ===\n");
+	printf("\n=== All message flow tests passed (7 bug fixes verified) ===\n");
 	return 0;
 }
