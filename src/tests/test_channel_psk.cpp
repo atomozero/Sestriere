@@ -59,13 +59,14 @@ TestPskDerivation()
 
 
 static void
-TestHashtagStripping()
+TestHashtagKeepsHash()
 {
-	printf("  TestHashtagStripping...");
+	printf("  TestHashtagKeepsHash...");
 
-	// Should strip leading '#' before hashing
-	assert(FileContains("MainWindow.cpp", "name[0] == '#'")
-		|| FileContains("MainWindow.cpp", "name + 1"));
+	// The "#" belongs to the name: sha256("#test") is the key that the
+	// MeshCore documentation gives for #test
+	assert(!FileContains("MainWindow.cpp", "hashName++"));
+	assert(FileContains("MainWindow.cpp", "channelName.Prepend(\"#\")"));
 
 	printf(" PASS\n");
 }
@@ -101,7 +102,7 @@ main()
 	printf("=== test_channel_psk ===\n");
 
 	TestPskDerivation();
-	TestHashtagStripping();
+	TestHashtagKeepsHash();
 	TestPublicChannelPsk();
 	TestDuplicateCheck();
 

@@ -2998,6 +2998,18 @@ MainWindow::MessageReceived(BMessage* message)
 			if (!fConnected)
 				break;
 
+			// The name of a hashtag channel starts with "#", and a channel
+			// with such a name is a hashtag channel unless a key is given
+			BString channelName(name);
+			bool hashtag = message->GetBool("hashtag", false);
+			if (hashtag && channelName[0] != '#')
+				channelName.Prepend("#");
+			else if (channelName[0] == '#' && !message->HasString("psk_hex"))
+				hashtag = true;
+			BString nameBuffer;
+			nameBuffer.SetTo(channelName, 31);
+			name = nameBuffer.String();
+
 			// Check for duplicate channel name
 			for (int32 i = 0; i < fChannels.CountItems(); i++) {
 				ChannelInfo* existing = fChannels.ItemAt(i);
@@ -3039,9 +3051,7 @@ MainWindow::MessageReceived(BMessage* message)
 			uint8 secret[16];
 			const char* pskHex;
 			bool randomPsk = false;
-			bool hashtag = false;
 			message->FindBool("random_psk", &randomPsk);
-			message->FindBool("hashtag", &hashtag);
 
 			if (message->FindString("psk_hex", &pskHex) == B_OK
 				&& pskHex[0] != '\0') {
@@ -3057,14 +3067,11 @@ MainWindow::MessageReceived(BMessage* message)
 						secret[i] = (uint8)byte;
 				}
 			} else if (hashtag) {
-				// Hashtag mode: derive PSK from channel name
-				// using SHA-256(name)[:16] — compatible with stock
-				// MeshCore hashtag channel derivation
-				const char* hashName = name;
-				if (hashName[0] == '#')
-					hashName++;
+				// Hashtag mode: the key is the start of the SHA-256 of
+				// the name with its "#", so that everybody who knows the
+				// name gets the same
 				SHA256 hash;
-				hash.Update(hashName, strlen(hashName));
+				hash.Update(name, strlen(name));
 				const uint8* digest = hash.Digest();
 				memcpy(secret, digest, 16);
 			} else if (randomPsk) {
@@ -3103,7 +3110,7 @@ MainWindow::MessageReceived(BMessage* message)
 			}
 
 			_LogMessage("OK", BString().SetToFormat(
-				"Created channel #%s (slot %d)", name, (int)emptySlot));
+				"Created channel %s (slot %d)", name, (int)emptySlot));
 			}  // end of inner block for variable scoping
 			channel_done:
 			break;
