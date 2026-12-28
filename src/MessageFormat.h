@@ -77,4 +77,25 @@ SplitRoomPost(char* content, size_t length, uint8_t* author, size_t authorSize)
 }
 
 
+
+// The length of a path is sent as the number of hops in the lower six bits and
+// the size of the hash of each hop, less one, in the upper two.  0xff stands
+// for a direct message, or for a contact without a known path.
+const uint8_t kNoPath = 0xff;
+
+
+inline uint8_t
+PathHops(uint8_t pathLength)
+{
+	return pathLength == kNoPath ? kNoPath : pathLength & 0x3f;
+}
+
+
+inline uint8_t
+PathHashSize(uint8_t pathLength)
+{
+	return (pathLength >> 6) + 1;
+}
+
+
 #endif // MESSAGEFORMAT_H

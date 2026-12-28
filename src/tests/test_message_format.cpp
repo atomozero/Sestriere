@@ -23,6 +23,13 @@ main()
 	assert(SplitRoomPost(empty, 4, author, 4) == 0 && empty[0] == '\0');
 	assert(SplitRoomPost(empty, 3, author, 4) == -1);
 
+	assert(PathHops(0) == 0 && PathHashSize(0) == 1);
+	assert(PathHops(3) == 3 && PathHashSize(3) == 1);
+	assert(PathHops(0x42) == 2 && PathHashSize(0x42) == 2);
+	assert(PathHops(0x40) == 0);
+	assert(PathHops(0x81) == 1 && PathHashSize(0x81) == 3);
+	assert(PathHops(0xff) == 0xff);
+
 	printf("test_message_format: all tests passed\n");
 	return 0;
 }

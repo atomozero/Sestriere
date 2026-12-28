@@ -5586,7 +5586,7 @@ MainWindow::_HandleDeviceInfo(const uint8* data, size_t length)
 
 	if (length >= 4) {
 		uint8 fwVer = data[1];
-		uint8 maxContacts = data[2] * 2;
+		uint16 maxContacts = data[2] * 2;
 		fMaxChannels = data[3];
 
 		info << BString().SetToFormat("Protocol version: %d\n", fwVer);
@@ -5823,18 +5823,19 @@ MainWindow::_HandleContact(const uint8* data, size_t length)
 	contact->type = data[kContactTypeOffset];
 	contact->flags = data[kContactFlagsOffset];
 	{
-		int8 rawPathLen = (int8)data[kContactPathLenOffset];
-		// Valid path lengths: -1 (direct/unknown) or 0..16 (hop count).
-		// Larger values (e.g. 0x40 seen in firmware) are sentinels meaning
-		// "path data not available" — treat as unknown.
-		if (rawPathLen < 0 || rawPathLen > (int8)kContactOutPathMaxSize)
-			contact->outPathLen = -1;
-		else
-			contact->outPathLen = rawPathLen;
-
-		if (contact->outPathLen > 0)
-			memcpy(contact->outPath, data + kContactOutPathOffset,
-				contact->outPathLen);
+		uint8 rawPathLen = data[kContactPathLenOffset];
+		uint8 hops = PathHops(rawPathLen);
+		uint8 hashSize = PathHashSize(rawPathLen);
+		contact->outPathLen = -1;
+		if (rawPathLen != kNoPath && hops <= kContactOutPathMaxSize
+			&& hops * hashSize <= kContactOutPathWireSize) {
+			// Keep the first byte of each hash, the network map needs no more
+			contact->outPathLen = hops;
+			for (uint8 i = 0; i < hops; i++) {
+				contact->outPath[i]
+					= data[kContactOutPathOffset + i * hashSize];
+			}
+		}
 	}
 	{
 		char nameBuf[kContactNameSize + 1];
@@ -6220,7 +6221,7 @@ MainWindow::_HandleContactMsgRecv(const uint8* data, size_t length, bool isV3)
 		}
 		snr = (int8)data[kV3DmSnrOffset] / 4;  // V3 SNR is stored ×4
 		senderPrefix = data + kV3DmSenderOffset;
-		pathLen = data[kV3DmPathLenOffset];
+		pathLen = PathHops(data[kV3DmPathLenOffset]);
 		txtType = data[kV3DmTxtTypeOffset];
 		timestamp = ReadLE32(data + kV3DmTimestampOffset);
 		textOffset = kV3DmTextOffset;
@@ -6230,7 +6231,7 @@ MainWindow::_HandleContactMsgRecv(const uint8* data, size_t length, bool isV3)
 			return;
 		}
 		senderPrefix = data + kV2DmSenderOffset;
-		pathLen = data[kV2DmPathLenOffset];
+		pathLen = PathHops(data[kV2DmPathLenOffset]);
 		snr = 0;  // V2 does not include SNR
 		txtType = data[kV2DmTxtTypeOffset];
 		timestamp = ReadLE32(data + kV2DmTimestampOffset);
@@ -6570,7 +6571,7 @@ MainWindow::_HandleChannelMsgRecv(const uint8* data, size_t length, bool isV3)
 		}
 		snr = (int8)data[kV3ChSnrOffset] / 4;  // V3 SNR is stored ×4
 		channelIdx = data[kV3ChChannelOffset];
-		pathLen = data[kV3ChPathLenOffset];
+		pathLen = PathHops(data[kV3ChPathLenOffset]);
 		// data[kV3ChTxtTypeOffset] = txt_type
 		timestamp = ReadLE32(data + kV3ChTimestampOffset);
 		textOffset = kV3ChTextOffset;
@@ -6580,7 +6581,7 @@ MainWindow::_HandleChannelMsgRecv(const uint8* data, size_t length, bool isV3)
 			return;
 		}
 		channelIdx = data[kV2ChChannelOffset];
-		pathLen = data[kV2ChPathLenOffset];
+		pathLen = PathHops(data[kV2ChPathLenOffset]);
 		snr = 0;  // V2 does not include SNR
 		// data[kV2ChTxtTypeOffset] = txt_type
 		timestamp = ReadLE32(data + kV2ChTimestampOffset);
